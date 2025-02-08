@@ -1,0 +1,15 @@
+.DS_Store
+output/
+halo.tar.gz
+__pycache__
+.idea/
+/conf/*.json
+!conf/dev.json
+halo_log*.txt
+halo_log*.txt.gz
+halo_err.txt
+tools/bin/*
+!tools/bin/pst_admin.sh
+qreb-web-client/node_modules/*
+qreb-service/qreb.log
+qreb-service/qreb.rc.yaml
