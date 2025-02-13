@@ -1,0 +1,25 @@
+package dao
+
+import "code.mamaiyear.site/qreb/src/common"
+
+type RecordStatus string
+
+const (
+	RecordStatusNew        RecordStatus = "new"
+	RecordStatusTranslated RecordStatus = "translated"
+	RecordStatusDone       RecordStatus = "done"
+)
+
+type Record struct {
+	Dao[Record]
+	Content string       `gorm:"column:content;type:longtext"`
+	UserId  uint64       `gorm:"column:user_id"`
+	Status  RecordStatus `gorm:"column:status"`
+}
+
+type RecordTranslation struct {
+	Dao[RecordTranslation]
+	RecordID uint            `gorm:"column:record_id"`
+	Language common.Language `gorm:"column:language"`
+	Content  string          `gorm:"column:content;type:longtext"`
+}

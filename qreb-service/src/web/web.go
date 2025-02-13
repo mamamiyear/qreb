@@ -1,0 +1,317 @@
+package web
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"code.mamaiyear.site/qreb/src/common"
+	"code.mamaiyear.site/qreb/src/service"
+	log "github.com/sirupsen/logrus"
+
+	"code.mamaiyear.site/qreb/src/dao"
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+type Service struct {
+	engine *gin.Engine
+}
+
+// responseWriter 自定义的响应写入器，用于获取响应状态码
+type responseWriter struct {
+	gin.ResponseWriter
+	statusCode int
+}
+
+// WriteHeader 重写 WriteHeader 方法，记录响应状态码
+func (rw *responseWriter) WriteHeader(code int) {
+	rw.statusCode = code
+	rw.ResponseWriter.WriteHeader(code)
+}
+
+func GinLogMiddleware(logger *log.Logger) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// 记录请求开始时间
+		start := time.Now()
+
+		// 保存原始的响应写入器
+		writer := c.Writer
+
+		// 创建一个自定义的响应写入器，用于获取响应状态码
+		rspWriter := &responseWriter{
+			ResponseWriter: writer,
+			statusCode:     http.StatusOK,
+		}
+		c.Writer = rspWriter
+
+		// 继续处理请求
+		c.Next()
+
+		// 计算请求处理时间
+		latency := time.Since(start)
+
+		// 记录请求日志
+		logger.WithFields(log.Fields{
+			"client_ip":  c.ClientIP(),
+			"method":     c.Request.Method,
+			"path":       c.Request.URL.Path,
+			"status":     rspWriter.statusCode,
+			"latency":    latency,
+			"user_agent": c.Request.UserAgent(),
+		}).Trace("web service receive request")
+	}
+}
+
+func (my *Service) Init() error {
+	gin.SetMode(gin.ReleaseMode)
+	my.engine = gin.New()
+	my.engine.Use(GinLogMiddleware(log.StandardLogger()))
+	return my.initApi()
+}
+
+func (my *Service) daemon() {
+	for {
+		time.Sleep(time.Minute * 10)
+	}
+}
+
+func (my *Service) Run(addr string) error {
+	go my.daemon()
+	return my.engine.Run(addr)
+}
+
+func (my *Service) initApi() error {
+	// 添加 CORS 中间件
+	my.engine.Use(cors.New(cors.Config{
+		AllowOrigins:     []string{"*"}, // 允许所有来源，生产环境建议设置具体域名
+		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
+		ExposeHeaders:    []string{"Content-Length"},
+		AllowCredentials: true,
+		MaxAge:           12 * 3600, // 预检请求结果缓存12小时
+	}))
+
+	my.engine.GET("/ping", my.Ping)
+
+	api := my.engine.Group("/api")
+	api.POST("/records", my.ApiRecords)
+	api.DELETE("/records", my.ApiRecords)
+	api.GET("/records", my.ApiRecords)
+	api.GET("/records/:id", my.ApiRecords)
+	api.GET("/records/:id/translations", my.ApiRecordTranslations)
+	return nil
+}
+
+func (my *Service) Ping(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, OkRsp("hello, welcome to access Qreb!"))
+}
+
+func (my *Service) ApiRecords(ctx *gin.Context) {
+	// 根据方法和参数实现增删改查
+	var err error
+	method := ctx.Request.Method
+	switch method {
+	case http.MethodGet:
+		type GetReq struct {
+			ID       uint `uri:"id" json:"id"`
+			Page     int  `form:"page" json:"page"`
+			PageSize int  `form:"page_size" json:"page_size"`
+		}
+		var req GetReq
+		err = ctx.ShouldBindUri(&req)
+		if err != nil {
+			log.Errorf("bind uri error: %s\n", err.Error())
+			ctx.JSON(http.StatusBadRequest, ErrRsp(err))
+			return
+		}
+
+		// 获取查询参数
+		err = ctx.ShouldBindQuery(&req)
+		if err != nil {
+			log.Errorf("bind query error: %s\n", err.Error())
+			ctx.JSON(http.StatusBadRequest, ErrRsp(err))
+			return
+		}
+
+		if req.ID == 0 {
+			type ListRsp struct {
+				IDs       []uint `json:"ids"`
+				Total     int64  `json:"total"`
+				Page      int    `json:"page"`
+				PageSize  int    `json:"page_size"`
+				PageCount int    `json:"page_count"`
+			}
+
+			// 设置默认分页参数
+			if req.Page <= 0 {
+				req.Page = 1
+			}
+			if req.PageSize <= 0 {
+				req.PageSize = 10
+			}
+
+			var total int64
+			// 获取总记录数
+			err = dao.GetDb().Model(&dao.Record{}).Count(&total).Error
+			if err != nil {
+				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
+				return
+			}
+
+			// 计算总页数
+			pageCount := int((total + int64(req.PageSize) - 1) / int64(req.PageSize))
+
+			var rsp = ListRsp{
+				IDs:       make([]uint, 0),
+				Total:     total,
+				Page:      req.Page,
+				PageSize:  req.PageSize,
+				PageCount: pageCount,
+			}
+
+			// 分页查询
+			err = dao.GetDb().Model(&dao.Record{}).
+				Select("id").
+				Order("created_at DESC").
+				Offset((req.Page - 1) * req.PageSize).
+				Limit(req.PageSize).
+				Find(&rsp.IDs).Error
+
+			if err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					ctx.JSON(http.StatusNotFound, ErrRsp(err))
+					return
+				}
+				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
+				return
+			}
+			ctx.JSON(http.StatusOK, OkRsp(&rsp))
+			return
+		} else {
+			type OneRsp struct {
+				ID      uint   `json:"id"`
+				Content string `json:"content"`
+			}
+			record := dao.Record{}
+			record.ID = req.ID
+			err = dao.GetDb().First(&record).Error
+			if err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					ctx.JSON(http.StatusNotFound, ErrRsp(err))
+					return
+				}
+				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
+				return
+			}
+			var rsp = OneRsp{
+				ID:      record.ID,
+				Content: record.Content,
+			}
+			ctx.JSON(http.StatusOK, OkRsp(&rsp))
+			return
+		}
+	case http.MethodPost:
+		type PostReq struct {
+			Content string `json:"content"`
+		}
+		var req PostReq
+		err = ctx.ShouldBindJSON(&req)
+		if err != nil {
+			log.Errorf("bind uri error: %s", err.Error())
+			ctx.JSON(http.StatusBadRequest, ErrRsp(err))
+			return
+		}
+		log.Debugf("receive post content: '%s'", req.Content)
+		record := dao.Record{
+			Content: req.Content,
+			UserId:  1,
+			Status:  dao.RecordStatusNew,
+		}
+		err = record.Save()
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
+			return
+		}
+		ctx.JSON(http.StatusOK, OkRsp(&record))
+
+		// 添加到新 record 的处理状态机
+		service.GetRecordProcessService().PushRecord(record.ID)
+		return
+	case http.MethodDelete:
+		type DeleteReq struct {
+			IDs []uint `json:"ids"`
+		}
+		var req DeleteReq
+		err = ctx.ShouldBindJSON(&req)
+		if err != nil {
+			log.Errorf("bind uri error: %s", err.Error())
+			ctx.JSON(http.StatusBadRequest, ErrRsp(err))
+			return
+		}
+		if len(req.IDs) == 0 {
+			ctx.JSON(http.StatusBadRequest, ErrRsp(fmt.Errorf("need input id of records which you want to delete")))
+			return
+		}
+		ctx.JSON(http.StatusOK, OkRsp(fmt.Sprintf("delete record(%v) successfully", req.IDs)))
+		return
+	default:
+		log.Warnf("receive a unspport method %s", method)
+		ctx.JSON(http.StatusBadRequest, OkRsp(fmt.Sprintf("unspport method %s", method)))
+		return
+	}
+}
+
+func (my *Service) ApiRecordTranslations(ctx *gin.Context) {
+	var err error
+	method := ctx.Request.Method
+	switch method {
+	case http.MethodGet:
+		type GetReq struct {
+			RecordID  uint              `uri:"id" json:"id"`
+			Languages []common.Language `form:"lang" json:"languages"`
+		}
+		type GetRsp map[string]string // key: language, value: translation
+		var req GetReq
+		err = ctx.ShouldBindUri(&req)
+		if err != nil {
+			log.Warnf("bind uri failed: %s", err.Error())
+			ctx.JSON(http.StatusBadRequest, ErrRsp(err))
+			return
+		}
+		err = ctx.ShouldBindQuery(&req)
+		if err != nil {
+			log.Warnf("bind query failed: %s", err.Error())
+			ctx.JSON(http.StatusBadRequest, ErrRsp(err))
+			return
+		}
+		var response GetRsp = make(map[string]string)
+		var translations = make([]*dao.RecordTranslation, 0)
+		if len(req.Languages) == 0 {
+			err = dao.GetDb().Model(&dao.RecordTranslation{}).
+				Where("record_id=?", req.RecordID).Find(&translations).Error
+		} else {
+			err = dao.GetDb().Model(&dao.RecordTranslation{}).
+				Where("record_id=? AND language in ?", req.RecordID, req.Languages).Find(&translations).Error
+		}
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				ctx.JSON(http.StatusNotFound, ErrRsp(err))
+				return
+			} else {
+				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
+			}
+		}
+		for _, translation := range translations {
+			response[string(translation.Language)] = translation.Content
+		}
+		ctx.JSON(http.StatusOK, OkRsp(response))
+		return
+	default:
+		log.Warnf("receive a unspport method %s", method)
+		ctx.JSON(http.StatusBadRequest, OkRsp(fmt.Sprintf("unspport method %s", method)))
+		return
+	}
+}
