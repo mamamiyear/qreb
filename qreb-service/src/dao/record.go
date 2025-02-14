@@ -19,7 +19,7 @@ type Record struct {
 
 type RecordTranslation struct {
 	Dao[RecordTranslation]
-	RecordID uint            `gorm:"column:record_id"`
+	RecordID uint            `gorm:"column:record_id;index"`
 	Language common.Language `gorm:"column:language"`
 	Content  string          `gorm:"column:content;type:longtext"`
 }

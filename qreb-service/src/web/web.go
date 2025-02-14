@@ -242,7 +242,8 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 		return
 	case http.MethodDelete:
 		type DeleteReq struct {
-			IDs []uint `json:"ids"`
+			IDs                 []uint `json:"ids"`
+			NoneExtentAsSuccess bool   `header:"x-delete-none-existent-as-success"`
 		}
 		var req DeleteReq
 		err = ctx.ShouldBindJSON(&req)
@@ -251,11 +252,70 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 			ctx.JSON(http.StatusBadRequest, ErrRsp(err))
 			return
 		}
+		err = ctx.ShouldBindHeader(&req)
+		if err != nil {
+			log.Errorf("bind header error: %s", err.Error())
+			ctx.JSON(http.StatusBadRequest, ErrRsp(err))
+			return
+		}
 		if len(req.IDs) == 0 {
 			ctx.JSON(http.StatusBadRequest, ErrRsp(fmt.Errorf("need input id of records which you want to delete")))
 			return
 		}
-		ctx.JSON(http.StatusOK, OkRsp(fmt.Sprintf("delete record(%v) successfully", req.IDs)))
+		records := make([]dao.Record, 0)
+		translations := make([]dao.RecordTranslation, 0)
+		for _, index := range req.IDs {
+			record := dao.Record{}
+			record.ID = index
+			records = append(records, record)
+		}
+		err = dao.GetDb().Transaction(func(tx *gorm.DB) error {
+			var txErr error
+			txErr = tx.Model(&dao.Record{}).Find(&records, "id in ?", req.IDs).Error
+			if txErr != nil {
+				return txErr
+			}
+			txErr = tx.Model(&dao.RecordTranslation{}).Find(&translations, "record_id in ?", req.IDs).Error
+			if txErr != nil {
+				return txErr
+			}
+			if len(records) != len(req.IDs) && !req.NoneExtentAsSuccess {
+				notFoundIds := make([]uint, 0)
+				for _, reqId := range req.IDs {
+					found := false
+					for _, record := range records {
+						if record.ID == reqId {
+							found = true
+							break
+						}
+					}
+					if !found {
+						notFoundIds = append(notFoundIds, reqId)
+					}
+				}
+				log.Errorf("there are some records (%v) are not found", notFoundIds)
+				return fmt.Errorf("%v %w", notFoundIds, gorm.ErrRecordNotFound)
+			}
+			if len(records) > 0 {
+				txErr = tx.Delete(&records).Error
+				if txErr != nil {
+					return txErr
+				}
+			}
+			if len(translations) > 0 {
+				txErr = tx.Delete(&translations).Error
+				if txErr != nil {
+					return txErr
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			log.Errorf("delete failed: %s", err.Error())
+			ctx.JSON(http.StatusBadRequest, ErrRsp(fmt.Errorf("delete failed: %w", err)))
+			return
+		}
+		ctx.JSON(http.StatusOK, OkRsp(fmt.Sprintf("delete records successfully")))
 		return
 	default:
 		log.Warnf("receive a unspport method %s", method)
