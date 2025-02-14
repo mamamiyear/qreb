@@ -187,7 +187,7 @@ func (my *VolcanoService) Translate(content string, src, dst common.Language) (r
 	resp, code, err := client.Json("TranslateText", nil, string(body))
 	if err != nil {
 		err = fmt.Errorf("translate by volcano failed: %s", err.Error())
-		log.Errorf(err.Error())
+		log.Error(err.Error())
 		return
 	}
 	/*
@@ -220,7 +220,7 @@ func (my *VolcanoService) Translate(content string, src, dst common.Language) (r
 	err = json.Unmarshal(resp, &rsp)
 	if err != nil {
 		err = fmt.Errorf("translate by volcano response(%s) structure is illegal: %s", string(resp), err.Error())
-		log.Errorf(err.Error())
+		log.Error(err.Error())
 		return
 	}
 	result = rsp.TranslationList[0].Translation

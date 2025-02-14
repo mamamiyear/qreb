@@ -59,12 +59,12 @@ const HomePage = () => {
         }
 
         // 获取中文翻译
-        const translationResponse = await fetch(`${API_BASE_URL}/records/${id}/translations?lang=chinese`);
+        const translationResponse = await fetch(`${API_BASE_URL}/records/${id}/translations?lang=zh`);
         const translationData = await translationResponse.json();
         
         const record = recordData.data;
         if (translationResponse.ok && translationData.error_code === 0) {
-          record.translation = translationData.data.chinese;
+          record.translation = translationData.data.zh;
         }
         
         recentRecords.push(record);
