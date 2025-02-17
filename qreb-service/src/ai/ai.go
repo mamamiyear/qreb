@@ -9,6 +9,8 @@ import (
 type Service interface {
 	InitAIService() error
 	Translate(content string, src, dst common.Language) (string, error)
+	//DetermineType(content string) (string, error)
+	ExtractWords(content string) ([]string, error)
 }
 
 const (

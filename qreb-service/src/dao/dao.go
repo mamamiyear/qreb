@@ -171,15 +171,16 @@ func InitDatabase() error {
 	}
 	sqlDB.SetConnMaxLifetime(time.Duration(connMaxLifetime) * time.Second)
 
-	// 自动迁移
-	// err = db.AutoMigrate(
-	// 	&Record{},
-	// 	&RecordTranslation{},
-	// )
-	// if err != nil {
-	// 	log.Errorf("auto migrate tables failed: %s", err.Error())
-	// 	return err
-	// }
+	// 自动创建、变配、迁移表
+	err = db.AutoMigrate(
+		&Record{},
+		&RecordTranslation{},
+		&Word{},
+	)
+	if err != nil {
+		log.Errorf("auto migrate tables failed: %s", err.Error())
+		return err
+	}
 
 	return nil
 }
@@ -191,10 +192,6 @@ func (my *Dao[T]) innerLoad() {
 func (my *Dao[T]) Save() (err error) {
 	realPointer := (*T)(unsafe.Pointer(my))
 	log.Tracef("convert successfully, type: %s", reflect.TypeOf(realPointer))
-	err = db.AutoMigrate(realPointer)
-	if err != nil {
-		return err
-	}
 	if my.ID > 0 {
 		err = db.Save(realPointer).Error
 	} else {

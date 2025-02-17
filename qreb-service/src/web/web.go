@@ -102,6 +102,9 @@ func (my *Service) initApi() error {
 	api.GET("/records", my.ApiRecords)
 	api.GET("/records/:id", my.ApiRecords)
 	api.GET("/records/:id/translations", my.ApiRecordTranslations)
+
+	api.GET("/words", my.ApiWords)
+	api.GET("/words/:id", my.ApiWords)
 	return nil
 }
 
@@ -369,6 +372,123 @@ func (my *Service) ApiRecordTranslations(ctx *gin.Context) {
 		}
 		ctx.JSON(http.StatusOK, OkRsp(response))
 		return
+	default:
+		log.Warnf("receive a unspport method %s", method)
+		ctx.JSON(http.StatusBadRequest, OkRsp(fmt.Sprintf("unspport method %s", method)))
+		return
+	}
+}
+
+func (my *Service) ApiWords(ctx *gin.Context) {
+	var err error
+	method := ctx.Request.Method
+	switch method {
+	case http.MethodGet:
+		type GetReq struct {
+			ID       uint `uri:"id" json:"id"`
+			Page     int  `form:"page" json:"page"`
+			PageSize int  `form:"page_size" json:"page_size"`
+		}
+		type WordRsp struct {
+			ID           uint                   `json:"id"`
+			Word         string                 `json:"word"`
+			Explanations []*dao.WordExplanation `json:"explanations"`
+		}
+		var req GetReq
+		err = ctx.ShouldBindUri(&req)
+		if err != nil {
+			log.Errorf("bind uri error: %s\n", err.Error())
+			ctx.JSON(http.StatusBadRequest, ErrRsp(err))
+			return
+		}
+
+		// 获取查询参数
+		err = ctx.ShouldBindQuery(&req)
+		if err != nil {
+			log.Errorf("bind query error: %s\n", err.Error())
+			ctx.JSON(http.StatusBadRequest, ErrRsp(err))
+			return
+		}
+		if req.ID == 0 { // list
+			type ListRsp struct {
+				Words     []*WordRsp `json:"words"`
+				Total     int64      `json:"total"`
+				Page      int        `json:"page"`
+				PageSize  int        `json:"page_size"`
+				PageCount int        `json:"page_count"`
+			}
+
+			// 设置默认分页参数
+			if req.Page <= 0 {
+				req.Page = 1
+			}
+			if req.PageSize <= 0 {
+				req.PageSize = 10
+			}
+
+			var total int64
+			// 获取总记录数
+			err = dao.GetDb().Model(&dao.Word{}).Count(&total).Error
+			if err != nil {
+				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
+				return
+			}
+			// 计算总页数
+			pageCount := int((total + int64(req.PageSize) - 1) / int64(req.PageSize))
+
+			var rsp = ListRsp{
+				Words:     make([]*WordRsp, 0),
+				Total:     total,
+				Page:      req.Page,
+				PageSize:  req.PageSize,
+				PageCount: pageCount,
+			}
+
+			// 分页查询
+			results := make([]*dao.Word, 0)
+			err = dao.GetDb().Model(&dao.Word{}).
+				Select("id", "content", "explanations").
+				Order("created_at DESC").
+				Offset((req.Page - 1) * req.PageSize).
+				Limit(req.PageSize).
+				Find(&results).Error
+
+			if err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					ctx.JSON(http.StatusNotFound, ErrRsp(err))
+					return
+				}
+				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
+				return
+			}
+			for _, result := range results {
+				rsp.Words = append(rsp.Words, &WordRsp{
+					ID:           result.ID,
+					Word:         result.Content,
+					Explanations: result.Explanations,
+				})
+			}
+			ctx.JSON(http.StatusOK, OkRsp(&rsp))
+		} else { // get one
+			word := dao.Word{}
+			word.ID = req.ID
+			err = dao.GetDb().First(&word).Error
+			if err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					ctx.JSON(http.StatusNotFound, ErrRsp(err))
+					return
+				}
+				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
+				return
+			}
+			var rsp = WordRsp{
+				ID:           word.ID,
+				Word:         word.Content,
+				Explanations: word.Explanations,
+			}
+			ctx.JSON(http.StatusOK, OkRsp(&rsp))
+			return
+		}
 	default:
 		log.Warnf("receive a unspport method %s", method)
 		ctx.JSON(http.StatusBadRequest, OkRsp(fmt.Sprintf("unspport method %s", method)))

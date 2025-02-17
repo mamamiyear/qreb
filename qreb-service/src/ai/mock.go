@@ -4,6 +4,7 @@ import (
 	"code.mamaiyear.site/qreb/src/common"
 	"fmt"
 	log "github.com/sirupsen/logrus"
+	"strings"
 )
 
 type MockService struct {
@@ -23,4 +24,9 @@ func (my *MockService) Translate(content string, src, dst common.Language) (resu
 		log.Warnf("not support translate dst language: %s", dst)
 		return "", fmt.Errorf("not support translate dst language: %s", dst)
 	}
+}
+
+func (my *MockService) ExtractWords(content string) (results []string, err error) {
+	results = strings.Split(content, " ")
+	return
 }

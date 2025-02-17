@@ -1,9 +1,9 @@
 package web
 
 type CommonResponse struct {
-	ErrorCode int    `json:"error_code"`
-	ErrorInfo string `json:"error_info"`
-	Data interface{} `json:"data"`
+	ErrorCode int         `json:"error_code"`
+	ErrorInfo string      `json:"error_info"`
+	Data      interface{} `json:"data"`
 }
 
 func error2HttpStatus(code error) int {
