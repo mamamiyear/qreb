@@ -1,5 +1,6 @@
 import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
-import { Card, Input, Button, Space, message } from 'antd';
+import { Card, Input, Button, Space, message, Modal } from 'antd';
+import { CloseCircleOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import { request } from '../utils/request';
 import { getToken } from '../utils/auth';
@@ -15,10 +16,12 @@ const RecordItem = styled.div`
   border: 1px solid #e5e7eb;
   border-radius: 4px;
   margin-bottom: 8px;
+  position: relative;
 
   .record-content {
     font-size: 14px;
     margin-bottom: 4px;
+    padding-right: 24px;
   }
 
   .record-translation {
@@ -27,6 +30,20 @@ const RecordItem = styled.div`
     margin-top: 4px;
     padding-top: 4px;
     border-top: 1px dashed #e5e7eb;
+  }
+
+  .delete-button {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    color: #999;
+    cursor: pointer;
+    font-size: 16px;
+    transition: color 0.3s;
+
+    &:hover {
+      color: #ff4d4f;
+    }
   }
 `;
 
@@ -125,6 +142,42 @@ const HomePage = forwardRef((props, ref) => {
     }
   };
 
+  // 添加删除记录的函数
+  const handleDeleteRecord = async (recordId) => {
+    Modal.confirm({
+      title: '确认删除',
+      content: '确定要删除这条记录吗？',
+      okText: '确定',
+      cancelText: '取消',
+      okButtonProps: {
+        danger: true,
+      },
+      onOk: async () => {
+        try {
+          const response = await request(`${API_BASE_URL}/records`, {
+            method: 'DELETE',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              ids: [recordId]
+            }),
+          });
+
+          if (response.error_code === 0) {
+            message.success('删除成功');
+            loadRecentRecords();  // 重新加载记录列表
+          } else {
+            message.error(response.error_info || '删除失败');
+          }
+        } catch (error) {
+          console.error('删除记录失败:', error);
+          message.error('删除失败，请重试');
+        }
+      },
+    });
+  };
+
   return (
     <div id="homePage">
       <StyledCard title="添加记录">
@@ -147,6 +200,10 @@ const HomePage = forwardRef((props, ref) => {
         ) : (
           records.map(record => (
             <RecordItem key={record.id}>
+              <CloseCircleOutlined 
+                className="delete-button"
+                onClick={() => handleDeleteRecord(record.id)}
+              />
               <div className="record-content">{record.content}</div>
               {record.translation && (
                 <div className="record-translation">{record.translation}</div>

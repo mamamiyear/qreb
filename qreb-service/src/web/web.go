@@ -293,12 +293,12 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 		err = dao.GetDb().Transaction(func(tx *gorm.DB) error {
 			var txErr error
 			txErr = tx.Model(&dao.Record{}).
-				Find(&records, "id in ? AND user_id", req.IDs, user).Error
+				Find(&records, "id in ? AND user_id = ?", req.IDs, user).Error
 			if txErr != nil {
 				return txErr
 			}
 			txErr = tx.Model(&dao.RecordTranslation{}).
-				Find(&translations, "record_id in ? AND user_id = ?", req.IDs, user).Error
+				Find(&translations, "record_id in ?", req.IDs).Error
 			if txErr != nil {
 				return txErr
 			}

@@ -203,10 +203,29 @@ async function loadRecentRecords() {
     
     recordsList.innerHTML = recentRecords.map(record => `
       <div class="record-item">
+        <div class="delete-button" data-id="${record.id}">×</div>
         <div class="record-content">${record.content}</div>
         ${record.translation ? `<div class="record-translation">${record.translation}</div>` : ''}
       </div>
     `).join('');
+
+    // 为所有删除按钮添加点击事件
+    const deleteButtons = document.querySelectorAll('.delete-button');
+    deleteButtons.forEach(button => {
+      button.addEventListener('click', async (e) => {
+        const recordId = e.target.dataset.id;
+        if (confirm('确定要删除这条记录吗？')) {
+          try {
+            await deleteRecord(recordId);
+            // 删除成功后重新加载记录列表
+            loadRecentRecords();
+          } catch (error) {
+            console.error('删除记录失败:', error);
+            alert('删除失败，请重试');
+          }
+        }
+      });
+    });
   } catch (error) {
     console.error('加载记录失败:', error);
     recordsList.innerHTML = '<p>加载失败，请重试</p>';
@@ -227,6 +246,26 @@ async function addRecord(content) {
 
   if (data.error_code !== 0) {
     throw new Error(data.error_info || 'Failed to add record');
+  }
+
+  return data;
+}
+
+// 添加删除记录函数
+async function deleteRecord(id) {
+  const data = await request(`${API_BASE_URL}/records`, {
+    method: 'DELETE',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-delete-none-existent-as-success': 'true'
+    },
+    body: JSON.stringify({
+      ids: [parseInt(id)]
+    }),
+  });
+
+  if (data.error_code !== 0) {
+    throw new Error(data.error_info || 'Failed to delete record');
   }
 
   return data;

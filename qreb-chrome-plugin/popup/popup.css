@@ -78,15 +78,39 @@ h2 {
 }
 
 .record-item {
-  padding: 8px;
+  position: relative;  /* 添加相对定位 */
+  padding: 12px;
   border: 1px solid #e5e7eb;
   border-radius: 4px;
   margin-bottom: 8px;
 }
 
+.delete-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+  text-align: center;
+  color: #999;
+  cursor: pointer;
+  font-size: 16px;
+  opacity: 0;  /* 默认隐藏 */
+  transition: opacity 0.3s, color 0.3s;
+}
+
+.record-item:hover .delete-button {
+  opacity: 1;  /* 鼠标悬停时显示 */
+}
+
+.delete-button:hover {
+  color: #ff4d4f;
+}
+
+/* 为内容添加右侧padding，避免与删除按钮重叠 */
 .record-content {
-  font-size: 14px;
-  margin-bottom: 4px;
+  padding-right: 24px;
 }
 
 .record-context {
