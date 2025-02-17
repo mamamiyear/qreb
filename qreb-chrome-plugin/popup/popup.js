@@ -1,6 +1,139 @@
+import { getToken, getUser, setToken, setUser, clearAuth } from '../utils/auth.js';
+import { request } from '../utils/request.js';
+
 const API_BASE_URL = 'http://localhost:10089/api';
 
 document.addEventListener('DOMContentLoaded', function() {
+  const userArea = document.getElementById('userArea');
+  const mainContent = document.getElementById('mainContent');
+  const loginForm = document.getElementById('loginForm');
+  const registerForm = document.getElementById('registerForm');
+  const records = document.getElementById('records');
+
+  // 检查登录状态并更新UI
+  function updateUI() {
+    const user = getUser();
+    if (user) {
+      userArea.innerHTML = `
+        <div class="user-info" id="userInfo">
+          <div class="avatar">${user.username[0].toUpperCase()}</div>
+          <span>${user.username}</span>
+        </div>
+      `;
+      mainContent.style.display = 'block';
+      records.style.display = 'block';
+      loginForm.style.display = 'none';
+      registerForm.style.display = 'none';
+      
+      // 加载记录
+      loadRecentRecords();
+    } else {
+      userArea.innerHTML = `
+        <button id="loginBtn" class="link-button">登录</button>
+        <button id="registerBtn" class="link-button">注册</button>
+      `;
+      mainContent.style.display = 'none';
+      records.style.display = 'none';
+      loginForm.style.display = 'block';
+      registerForm.style.display = 'none';
+    }
+  }
+
+  // 初始化UI
+  updateUI();
+
+  // 使用事件委托处理动态生成的登录/注册按钮点击
+  userArea.addEventListener('click', (e) => {
+    if (e.target.id === 'loginBtn') {
+      loginForm.style.display = 'block';
+      registerForm.style.display = 'none';
+    } else if (e.target.id === 'registerBtn') {
+      loginForm.style.display = 'none';
+      registerForm.style.display = 'block';
+    }
+  });
+
+  // 切换表单显示
+  document.getElementById('showRegister')?.addEventListener('click', () => {
+    loginForm.style.display = 'none';
+    registerForm.style.display = 'block';
+  });
+
+  document.getElementById('showLogin')?.addEventListener('click', () => {
+    loginForm.style.display = 'block';
+    registerForm.style.display = 'none';
+  });
+
+  // 登录表单处理
+  document.getElementById('loginButton')?.addEventListener('click', async () => {
+    const username = document.getElementById('username').value;
+    const password = document.getElementById('password').value;
+
+    try {
+      const data = await request(`${API_BASE_URL}/users/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ username, password }),
+      });
+
+      if (data.error_code === 0) {
+        setToken(data.data.token);
+        setUser(data.data.user);
+        updateUI();
+      } else {
+        alert(data.error_info || '登录失败');
+      }
+    } catch (error) {
+      console.error('登录失败:', error);
+      alert('登录失败，请重试');
+    }
+  });
+
+  // 注册表单处理
+  document.getElementById('registerButton')?.addEventListener('click', async () => {
+    const username = document.getElementById('regUsername').value;
+    const password = document.getElementById('regPassword').value;
+    const email = document.getElementById('regEmail').value;
+
+    try {
+      const data = await request(`${API_BASE_URL}/users/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ username, password, email }),
+      });
+
+      if (data.error_code === 0) {
+        alert('注册成功！请登录');
+        loginForm.style.display = 'block';
+        registerForm.style.display = 'none';
+      } else {
+        alert(data.error_info || '注册失败');
+      }
+    } catch (error) {
+      console.error('注册失败:', error);
+      alert('注册失败，请重试');
+    }
+  });
+
+  // 用户信息点击处理（登出）
+  document.getElementById('userInfo')?.addEventListener('click', async () => {
+    if (confirm('确定要退出登录吗？')) {
+      try {
+        await request(`${API_BASE_URL}/users/logout`, {
+          method: 'POST',
+        });
+        clearAuth();
+        updateUI();
+      } catch (error) {
+        console.error('退出失败:', error);
+      }
+    }
+  });
+
   const contentInput = document.getElementById('content');
   const submitButton = document.getElementById('submit');
   const recordsList = document.getElementById('recordsList');
@@ -32,9 +165,8 @@ document.addEventListener('DOMContentLoaded', function() {
 async function loadRecentRecords() {
   try {
     // 1. 获取记录ID列表
-    const listResponse = await fetch(`${API_BASE_URL}/records`);
-    const listData = await listResponse.json();
-    if (!listResponse.ok || listData.error_code !== 0) {
+    const listData = await request(`${API_BASE_URL}/records`);
+    if (listData.error_code !== 0) {
       throw new Error('Failed to fetch record list');
     }
     
@@ -44,18 +176,18 @@ async function loadRecentRecords() {
     const recentRecords = [];
     for (const id of ids) {
       // 获取记录内容
-      const recordResponse = await fetch(`${API_BASE_URL}/records/${id}`);
-      const recordData = await recordResponse.json();
-      if (!recordResponse.ok || recordData.error_code !== 0) {
+      const recordData = await request(`${API_BASE_URL}/records/${id}`);
+      if (recordData.error_code !== 0) {
         continue;
       }
 
       // 获取中文翻译
-      const translationResponse = await fetch(`${API_BASE_URL}/records/${id}/translations?lang=zh`);
-      const translationData = await translationResponse.json();
+      const translationData = await request(
+        `${API_BASE_URL}/records/${id}/translations?lang=zh`
+      );
       
       const record = recordData.data;
-      if (translationResponse.ok && translationData.error_code === 0) {
+      if (translationData.error_code === 0) {
         record.translation = translationData.data.zh;
       }
       
@@ -83,7 +215,7 @@ async function loadRecentRecords() {
 
 // 添加新记录
 async function addRecord(content) {
-  const response = await fetch(`${API_BASE_URL}/records`, {
+  const data = await request(`${API_BASE_URL}/records`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -93,9 +225,9 @@ async function addRecord(content) {
     }),
   });
 
-  if (!response.ok) {
-    throw new Error('Failed to add record');
+  if (data.error_code !== 0) {
+    throw new Error(data.error_info || 'Failed to add record');
   }
 
-  return response.json();
+  return data;
 } 

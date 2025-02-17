@@ -33,6 +33,7 @@ type Word struct {
 
 	Content string     `gorm:"column:content;index"`
 	Status  WordStatus `gorm:"column:status"`
+	UserId  uint       `json:"user_id;index"`
 
 	RelatedRecordsStr string `gorm:"column:related_records;type:varchar(65535)"`
 	RelatedRecords    []uint `gorm:"-"`

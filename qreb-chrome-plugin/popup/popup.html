@@ -8,19 +8,47 @@
 <body>
   <div class="container">
     <div class="header-section">
-      <h1>Qreb</h1>
+      <div class="header">
+        <h1>Qreb</h1>
+        <div id="userArea" class="user-area">
+          <!-- 用户信息或登录按钮将在这里动态显示 -->
+        </div>
+      </div>
       
-      <div class="form">
-        <textarea id="content" placeholder="输入英文内容..."></textarea>
-        <button id="submit">保存</button>
+      <div id="mainContent" style="display: none;">
+        <div class="form">
+          <textarea id="content" placeholder="输入英文内容..."></textarea>
+          <button id="submit">保存</button>
+        </div>
+      </div>
+
+      <div id="loginForm" style="display: none;">
+        <div class="form">
+          <input type="text" id="username" placeholder="用户名" />
+          <input type="password" id="password" placeholder="密码" />
+          <button id="loginButton">登录</button>
+          <button id="showRegister" class="link-button">没有账号？去注册</button>
+        </div>
+      </div>
+
+      <div id="registerForm" style="display: none;">
+        <div class="form">
+          <input type="text" id="regUsername" placeholder="用户名" />
+          <input type="password" id="regPassword" placeholder="密码" />
+          <input type="email" id="regEmail" placeholder="邮箱" />
+          <button id="registerButton">注册</button>
+          <button id="showLogin" class="link-button">已有账号？去登录</button>
+        </div>
       </div>
     </div>
 
-    <div class="records">
+    <div id="records" class="records" style="display: none;">
       <h2>最近记录</h2>
       <div id="recordsList"></div>
     </div>
   </div>
-  <script src="popup.js"></script>
+  <script src="../utils/auth.js" type="module"></script>
+  <script src="../utils/request.js" type="module"></script>
+  <script src="popup.js" type="module"></script>
 </body>
 </html> 

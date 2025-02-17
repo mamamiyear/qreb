@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { Card, Input, Button, Space, message } from 'antd';
 import styled from 'styled-components';
+import { request } from '../utils/request';
+import { getToken } from '../utils/auth';
 
 const API_BASE_URL = 'http://localhost:10089/api';
 
@@ -28,9 +30,20 @@ const RecordItem = styled.div`
   }
 `;
 
-const HomePage = () => {
+const HomePage = forwardRef((props, ref) => {
   const [content, setContent] = useState('');
   const [records, setRecords] = useState([]);
+
+  // 暴露方法给父组件
+  useImperativeHandle(ref, () => ({
+    clearData: () => {
+      setContent('');
+      setRecords([]);
+    },
+    loadData: () => {
+      loadRecentRecords();
+    }
+  }));
 
   useEffect(() => {
     loadRecentRecords();
@@ -39,11 +52,15 @@ const HomePage = () => {
   // 获取最近记录
   const loadRecentRecords = async () => {
     try {
+      // 只有在用户已登录时才获取记录
+      if (!getToken()) {
+        return;
+      }
+
       // 1. 获取记录ID列表
-      const listResponse = await fetch(`${API_BASE_URL}/records`);
-      const listData = await listResponse.json();
-      if (!listResponse.ok || listData.error_code !== 0) {
-        throw new Error('Failed to fetch record list');
+      const listData = await request(`${API_BASE_URL}/records`);
+      if (listData.error_code !== 0) {
+        throw new Error(listData.error_info || 'Failed to fetch record list');
       }
       
       const ids = listData.data.ids;
@@ -52,18 +69,18 @@ const HomePage = () => {
       const recentRecords = [];
       for (const id of ids) {
         // 获取记录内容
-        const recordResponse = await fetch(`${API_BASE_URL}/records/${id}`);
-        const recordData = await recordResponse.json();
-        if (!recordResponse.ok || recordData.error_code !== 0) {
+        const recordData = await request(`${API_BASE_URL}/records/${id}`);
+        if (recordData.error_code !== 0) {
           continue;
         }
 
         // 获取中文翻译
-        const translationResponse = await fetch(`${API_BASE_URL}/records/${id}/translations?lang=zh`);
-        const translationData = await translationResponse.json();
+        const translationData = await request(
+          `${API_BASE_URL}/records/${id}/translations?lang=zh`
+        );
         
         const record = recordData.data;
-        if (translationResponse.ok && translationData.error_code === 0) {
+        if (translationData.error_code === 0) {
           record.translation = translationData.data.zh;
         }
         
@@ -73,7 +90,7 @@ const HomePage = () => {
       setRecords(recentRecords);
     } catch (error) {
       console.error('加载记录失败:', error);
-      message.error('加载记录失败，请重试');
+      message.error('加载记录失败:' + error);
     }
   };
 
@@ -85,7 +102,7 @@ const HomePage = () => {
     }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/records`, {
+      const data = await request(`${API_BASE_URL}/records`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -95,8 +112,7 @@ const HomePage = () => {
         }),
       });
 
-      const data = await response.json();
-      if (!response.ok || data.error_code !== 0) {
+      if (data.error_code !== 0) {
         throw new Error(data.message || '保存失败');
       }
 
@@ -110,7 +126,7 @@ const HomePage = () => {
   };
 
   return (
-    <div>
+    <div id="homePage">
       <StyledCard title="添加记录">
         <Space direction="vertical" style={{ width: '100%' }}>
           <Input.TextArea 
@@ -141,6 +157,6 @@ const HomePage = () => {
       </StyledCard>
     </div>
   );
-};
+});
 
 export default HomePage; 

@@ -97,14 +97,26 @@ func (my *Service) initApi() error {
 	my.engine.GET("/ping", my.Ping)
 
 	api := my.engine.Group("/api")
-	api.POST("/records", my.ApiRecords)
-	api.DELETE("/records", my.ApiRecords)
-	api.GET("/records", my.ApiRecords)
-	api.GET("/records/:id", my.ApiRecords)
-	api.GET("/records/:id/translations", my.ApiRecordTranslations)
 
-	api.GET("/words", my.ApiWords)
-	api.GET("/words/:id", my.ApiWords)
+	// 用户相关API
+	api.POST("/users/register", my.ApiUserRegister)
+	api.POST("/users/login", my.ApiUserLogin)
+	api.POST("/users/logout", AuthMiddleware(), my.ApiUserLogout)
+
+	// 需要认证的API
+	authorized := api.Group("/")
+	authorized.Use(AuthMiddleware())
+	{
+		authorized.GET("/words", my.ApiWords)
+		authorized.GET("/words/:id", my.ApiWords)
+
+		authorized.GET("/records", my.ApiRecords)
+		authorized.POST("/records", my.ApiRecords)
+		authorized.DELETE("/records", my.ApiRecords)
+		authorized.GET("/records/:id", my.ApiRecords)
+		authorized.GET("/records/:id/translations", my.ApiRecordTranslations)
+	}
+
 	return nil
 }
 
@@ -116,6 +128,12 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 	// 根据方法和参数实现增删改查
 	var err error
 	method := ctx.Request.Method
+	user := ctx.GetUint(UserIDKey)
+	if user == 0 {
+		log.Errorf("post record but not login")
+		ctx.JSON(http.StatusUnauthorized, ErrRsp(fmt.Errorf("please login firstly")))
+		return
+	}
 	switch method {
 	case http.MethodGet:
 		type GetReq struct {
@@ -158,7 +176,7 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 
 			var total int64
 			// 获取总记录数
-			err = dao.GetDb().Model(&dao.Record{}).Count(&total).Error
+			err = dao.GetDb().Model(&dao.Record{}).Where("user_id = ?", user).Count(&total).Error
 			if err != nil {
 				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
 				return
@@ -179,9 +197,9 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 			err = dao.GetDb().Model(&dao.Record{}).
 				Select("id").
 				Order("created_at DESC").
-				Offset((req.Page - 1) * req.PageSize).
+				Offset((req.Page-1)*req.PageSize).
 				Limit(req.PageSize).
-				Find(&rsp.IDs).Error
+				Find(&rsp.IDs, "user_id = ?", user).Error
 
 			if err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -200,7 +218,7 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 			}
 			record := dao.Record{}
 			record.ID = req.ID
-			err = dao.GetDb().First(&record).Error
+			err = dao.GetDb().First(&record, "user_id = ?", user).Error
 			if err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					ctx.JSON(http.StatusNotFound, ErrRsp(err))
@@ -230,7 +248,7 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 		log.Debugf("receive post content: '%s'", req.Content)
 		record := dao.Record{
 			Content: req.Content,
-			UserId:  1,
+			UserId:  user,
 			Status:  dao.RecordStatusNew,
 		}
 		err = record.Save()
@@ -274,11 +292,13 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 		}
 		err = dao.GetDb().Transaction(func(tx *gorm.DB) error {
 			var txErr error
-			txErr = tx.Model(&dao.Record{}).Find(&records, "id in ?", req.IDs).Error
+			txErr = tx.Model(&dao.Record{}).
+				Find(&records, "id in ? AND user_id", req.IDs, user).Error
 			if txErr != nil {
 				return txErr
 			}
-			txErr = tx.Model(&dao.RecordTranslation{}).Find(&translations, "record_id in ?", req.IDs).Error
+			txErr = tx.Model(&dao.RecordTranslation{}).
+				Find(&translations, "record_id in ? AND user_id = ?", req.IDs, user).Error
 			if txErr != nil {
 				return txErr
 			}
@@ -382,6 +402,12 @@ func (my *Service) ApiRecordTranslations(ctx *gin.Context) {
 func (my *Service) ApiWords(ctx *gin.Context) {
 	var err error
 	method := ctx.Request.Method
+	user := ctx.GetUint(UserIDKey)
+	if user == 0 {
+		log.Errorf("post record but not login")
+		ctx.JSON(http.StatusUnauthorized, ErrRsp(fmt.Errorf("please login firstly")))
+		return
+	}
 	switch method {
 	case http.MethodGet:
 		type GetReq struct {
@@ -428,7 +454,7 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 
 			var total int64
 			// 获取总记录数
-			err = dao.GetDb().Model(&dao.Word{}).Count(&total).Error
+			err = dao.GetDb().Model(&dao.Word{}).Where("user_id = ?", user).Count(&total).Error
 			if err != nil {
 				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
 				return
@@ -449,9 +475,9 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 			err = dao.GetDb().Model(&dao.Word{}).
 				Select("id", "content", "explanations").
 				Order("created_at DESC").
-				Offset((req.Page - 1) * req.PageSize).
+				Offset((req.Page-1)*req.PageSize).
 				Limit(req.PageSize).
-				Find(&results).Error
+				Find(&results, "user_id = ?", user).Error
 
 			if err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -472,7 +498,7 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 		} else { // get one
 			word := dao.Word{}
 			word.ID = req.ID
-			err = dao.GetDb().First(&word).Error
+			err = dao.GetDb().First(&word, "user_id = ?", user).Error
 			if err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					ctx.JSON(http.StatusNotFound, ErrRsp(err))
