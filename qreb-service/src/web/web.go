@@ -91,7 +91,7 @@ func (my *Service) initApi() error {
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
-		MaxAge:           12 * 3600, // 预检请求结果缓存12小时
+		MaxAge:           24 * 3600, // 预检请求结果缓存24小时
 	}))
 
 	my.engine.GET("/ping", my.Ping)
@@ -338,7 +338,7 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 			ctx.JSON(http.StatusBadRequest, ErrRsp(fmt.Errorf("delete failed: %w", err)))
 			return
 		}
-		ctx.JSON(http.StatusOK, OkRsp(fmt.Sprintf("delete records successfully")))
+		ctx.JSON(http.StatusOK, OkRsp("delete records successfully"))
 		return
 	default:
 		log.Warnf("receive a unspport method %s", method)

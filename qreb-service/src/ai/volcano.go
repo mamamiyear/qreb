@@ -1,7 +1,6 @@
 package ai
 
 import (
-	"code.byted.org/lang/gg/gslice"
 	"code.mamaiyear.site/qreb/src/common"
 	"context"
 	"encoding/json"
@@ -14,8 +13,6 @@ import (
 	"github.com/volcengine/volcengine-go-sdk/volcengine"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strings"
 	"time"
 )
 
@@ -113,7 +110,7 @@ func (my *VolcanoService) InitAIService() (err error) {
 	return nil
 }
 
-func (my *VolcanoService) ChatWithAIModel(content string, src, dst common.Language) (string, error) {
+func (my *VolcanoService) chatExample() (string, error) {
 	var client = arkruntime.NewClientWithApiKey("fff0b009-78a5-4d58-ad0e-a5ca284df7b5")
 	ctx := context.Background()
 	fmt.Println("----- standard request -----")
@@ -230,15 +227,55 @@ func (my *VolcanoService) Translate(content string, src, dst common.Language) (r
 }
 
 func (my *VolcanoService) ExtractWords(content string) (results []string, err error) {
-	// 编译正则表达式，匹配一个或多个非字母字符
-	re := regexp.MustCompile(`[^a-zA-Z]+`)
-	// 使用正则表达式分割字符串
-	parts := gslice.Map(re.Split(content, -1), func(f string) string {
-		return strings.ToLower(f)
-	})
-	results = gslice.Uniq(parts)
-	results = gslice.Filter(results, func(s string) bool {
-		return len(s) > 1
-	})
-	return results, nil
+	results = make([]string, 0)
+	type innerResult struct {
+		ErrorCode int      `json:"error_code"`
+		ErrorInfo string   `json:"error_info"`
+		Words     []string `json:"words"`
+	}
+	roleDefinePrompt := "You are a professional English teacher and a native English speaker."
+	schema := innerResult{
+		ErrorCode: 0,
+		ErrorInfo: "",
+		Words:     []string{"first", "second"},
+	}
+	schemaBuf, err := json.Marshal(&schema)
+	template := "请给出下面这段英文中值得记忆的单词，并按照类似 %s 的json结构返回结果。如果内容不是英文，请给出非0错误码和错误信息，words 字段为空数组；如果无错误，错误码为0，错误信息为空字符串，并给出单词列表放在 words 字段数组中。英文内容为：\"%s\""
+
+	prompt := fmt.Sprintf(template, string(schemaBuf), content)
+	log.Infof("prompt: %s", prompt)
+	var client = arkruntime.NewClientWithApiKey(my.doubaoService.modelApiKey)
+	var chatContext = context.Background()
+	req := model.ChatCompletionRequest{
+		Model: my.doubaoService.model,
+		Messages: []*model.ChatCompletionMessage{
+			{
+				Role: model.ChatMessageRoleSystem,
+				Content: &model.ChatCompletionMessageContent{
+					StringValue: volcengine.String(roleDefinePrompt),
+				},
+			},
+			{
+				Role: model.ChatMessageRoleUser,
+				Content: &model.ChatCompletionMessageContent{
+					StringValue: volcengine.String(prompt),
+				},
+			},
+		},
+	}
+	resp, err := client.CreateChatCompletion(chatContext, req)
+	if err != nil {
+		fmt.Printf("standard chat error: %v\n", err)
+		return
+	}
+	fmt.Println(*resp.Choices[0].Message.Content.StringValue)
+
+	var chatRsp innerResult
+	err = json.Unmarshal([]byte(*resp.Choices[0].Message.Content.StringValue), &chatRsp)
+	if chatRsp.ErrorCode != 0 {
+		err = fmt.Errorf("doubao chat a error rsp:[%d]%s", chatRsp.ErrorCode, chatRsp.ErrorInfo)
+		return
+	}
+	results = chatRsp.Words
+	return
 }
