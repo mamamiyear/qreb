@@ -161,21 +161,29 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 });
 
-// 获取最近记录
+// 添加分页状态
+let currentPage = 1;
+const pageSize = 10;
+let totalRecords = 0;
+
+// 修改获取最近记录函数
 async function loadRecentRecords() {
   try {
-    // 1. 获取记录ID列表
-    const listData = await request(`${API_BASE_URL}/records`);
+    // 1. 获取记录ID列表（带分页）
+    const listData = await request(
+      `${API_BASE_URL}/records?page=${currentPage}&page_size=${pageSize}`
+    );
+    
     if (listData.error_code !== 0) {
       throw new Error('Failed to fetch record list');
     }
     
-    const ids = listData.data.ids;
+    const { ids, total, page, page_size, page_count } = listData.data;
+    totalRecords = total;
     
     // 2. 获取所有记录的详细内容和翻译
     const recentRecords = [];
     for (const id of ids) {
-      // 获取记录内容
       const recordData = await request(`${API_BASE_URL}/records/${id}`);
       if (recordData.error_code !== 0) {
         continue;
@@ -201,6 +209,7 @@ async function loadRecentRecords() {
       return;
     }
     
+    // 渲染记录列表
     recordsList.innerHTML = recentRecords.map(record => `
       <div class="record-item">
         <div class="delete-button" data-id="${record.id}">×</div>
@@ -208,6 +217,43 @@ async function loadRecentRecords() {
         ${record.translation ? `<div class="record-translation">${record.translation}</div>` : ''}
       </div>
     `).join('');
+
+    // 添加分页控件
+    const totalPages = Math.ceil(total / page_size);
+    const paginationHtml = `
+      <div class="pagination">
+        <button 
+          class="prev-page" 
+          ${page <= 1 ? 'disabled' : ''}>上一页</button>
+        <span class="pagination-info">第 ${page} 页，共 ${totalPages} 页</span>
+        <button 
+          class="next-page"
+          ${page >= totalPages ? 'disabled' : ''}>下一页</button>
+      </div>
+    `;
+    recordsList.insertAdjacentHTML('beforeend', paginationHtml);
+
+    // 添加分页按钮的事件监听
+    const prevButton = recordsList.querySelector('.prev-page');
+    const nextButton = recordsList.querySelector('.next-page');
+
+    if (prevButton) {
+      prevButton.addEventListener('click', () => {
+        if (currentPage > 1) {
+          currentPage--;
+          loadRecentRecords();
+        }
+      });
+    }
+
+    if (nextButton) {
+      nextButton.addEventListener('click', () => {
+        if (currentPage < totalPages) {
+          currentPage++;
+          loadRecentRecords();
+        }
+      });
+    }
 
     // 为所有删除按钮添加点击事件
     const deleteButtons = document.querySelectorAll('.delete-button');
@@ -217,7 +263,7 @@ async function loadRecentRecords() {
         if (confirm('确定要删除这条记录吗？')) {
           try {
             await deleteRecord(recordId);
-            // 删除成功后重新加载记录列表
+            // 删除成功后重新加载当前页
             loadRecentRecords();
           } catch (error) {
             console.error('删除记录失败:', error);
@@ -232,7 +278,13 @@ async function loadRecentRecords() {
   }
 }
 
-// 添加新记录
+// 添加页码切换函数
+window.changePage = async (newPage) => {
+  currentPage = newPage;
+  await loadRecentRecords();
+};
+
+// 添加记录后跳转到第一页
 async function addRecord(content) {
   const data = await request(`${API_BASE_URL}/records`, {
     method: 'POST',
@@ -248,6 +300,9 @@ async function addRecord(content) {
     throw new Error(data.error_info || 'Failed to add record');
   }
 
+  // 添加成功后重置到第一页
+  currentPage = 1;
+  await loadRecentRecords();
   return data;
 }
 
