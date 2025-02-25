@@ -163,13 +163,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // 添加分页状态
 let currentPage = 1;
-const pageSize = 10;
+const pageSize = 5;
 let totalRecords = 0;
 
 // 修改获取最近记录函数
 async function loadRecentRecords() {
   try {
-    // 1. 获取记录ID列表（带分页）
+    // 获取记录列表（包含内容）
     const listData = await request(
       `${API_BASE_URL}/records?page=${currentPage}&page_size=${pageSize}`
     );
@@ -178,39 +178,18 @@ async function loadRecentRecords() {
       throw new Error('Failed to fetch record list');
     }
     
-    const { ids, total, page, page_size, page_count } = listData.data;
+    const { records, total, page, page_size, page_count } = listData.data;
     totalRecords = total;
     
-    // 2. 获取所有记录的详细内容和翻译
-    const recentRecords = [];
-    for (const id of ids) {
-      const recordData = await request(`${API_BASE_URL}/records/${id}`);
-      if (recordData.error_code !== 0) {
-        continue;
-      }
-
-      // 获取中文翻译
-      const translationData = await request(
-        `${API_BASE_URL}/records/${id}/translations?lang=zh`
-      );
-      
-      const record = recordData.data;
-      if (translationData.error_code === 0) {
-        record.translation = translationData.data.zh;
-      }
-      
-      recentRecords.push(record);
-    }
-    
-    // 3. 更新显示
+    // 渲染记录列表
     const recordsList = document.getElementById('recordsList');
-    if (recentRecords.length === 0) {
+    if (records.length === 0) {
       recordsList.innerHTML = '<p>暂无记录</p>';
       return;
     }
     
     // 渲染记录列表
-    recordsList.innerHTML = recentRecords.map(record => `
+    recordsList.innerHTML = records.map(record => `
       <div class="record-item">
         <div class="action-buttons">
           <button class="action-icon delete-button" data-id="${record.id}">×</button>

@@ -158,12 +158,16 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 		}
 
 		if req.ID == 0 {
+			type RecordRsp struct {
+				ID      uint   `json:"id" gorm:"column:id"`
+				Content string `json:"content" gorm:"column:content"`
+			}
 			type ListRsp struct {
-				IDs       []uint `json:"ids"`
-				Total     int64  `json:"total"`
-				Page      int    `json:"page"`
-				PageSize  int    `json:"page_size"`
-				PageCount int    `json:"page_count"`
+				Records   []*RecordRsp `json:"records"`
+				Total     int64        `json:"total"`
+				Page      int          `json:"page"`
+				PageSize  int          `json:"page_size"`
+				PageCount int          `json:"page_count"`
 			}
 
 			// 设置默认分页参数
@@ -186,7 +190,7 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 			pageCount := int((total + int64(req.PageSize) - 1) / int64(req.PageSize))
 
 			var rsp = ListRsp{
-				IDs:       make([]uint, 0),
+				Records:   make([]*RecordRsp, 0),
 				Total:     total,
 				Page:      req.Page,
 				PageSize:  req.PageSize,
@@ -195,11 +199,11 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 
 			// 分页查询
 			err = dao.GetDb().Model(&dao.Record{}).
-				Select("id").
+				Select("id", "content").
 				Order("created_at DESC").
 				Offset((req.Page-1)*req.PageSize).
 				Limit(req.PageSize).
-				Find(&rsp.IDs, "user_id = ?", user).Error
+				Find(&rsp.Records, "user_id = ?", user).Error
 
 			if err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {

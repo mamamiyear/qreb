@@ -90,43 +90,31 @@ const HomePage = forwardRef((props, ref) => {
       }
 
       setLoading(true);
-
-      // 1. 获取记录ID列表（带分页）
-      const listData = await request(
+      const response = await request(
         `${API_BASE_URL}/records?page=${pagination.current}&page_size=${pagination.pageSize}`
       );
-      
-      if (listData.error_code !== 0) {
-        throw new Error(listData.error_info || 'Failed to fetch record list');
-      }
-      
-      const { ids, total, page, page_size, page_count } = listData.data;
-      
-      // 2. 获取所有记录的详细内容
-      const recentRecords = [];
-      for (const id of ids) {
-        const recordData = await request(`${API_BASE_URL}/records/${id}`);
-        if (recordData.error_code !== 0) {
-          continue;
-        }
-        
-        recentRecords.push({
-          ...recordData.data,
-          showTranslation: false, // 添加控制翻译显示的状态
-          translation: null, // 初始化翻译为 null
-          translating: false, // 添加翻译加载状态
+
+      if (response.error_code === 0) {
+        const { records, total, page, page_size, page_count } = response.data;
+        // 直接使用返回的记录数据
+        setRecords(records.map(record => ({
+          id: record.id,
+          content: record.content,
+          translation: null,
+          showTranslation: false,
+          translating: false,
+        })));
+        setPagination({
+          current: page,
+          pageSize: page_size,
+          total: total,
         });
+      } else {
+        message.error(response.error_info || '获取记录列表失败');
       }
-      
-      setRecords(recentRecords);
-      setPagination({
-        current: page,
-        pageSize: page_size,
-        total: total,
-      });
     } catch (error) {
-      console.error('加载记录失败:', error);
-      message.error('加载记录失败');
+      console.error('获取记录列表失败:', error);
+      message.error('获取记录列表失败');
     } finally {
       setLoading(false);
     }
