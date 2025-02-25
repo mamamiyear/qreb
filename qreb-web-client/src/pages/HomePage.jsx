@@ -1,5 +1,5 @@
 import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
-import { Card, Input, Button, Space, message, Modal } from 'antd';
+import { Card, Input, Button, Space, message, Modal, Spin, Pagination } from 'antd';
 import { CloseCircleOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import { request } from '../utils/request';
@@ -50,37 +50,48 @@ const RecordItem = styled.div`
 const HomePage = forwardRef((props, ref) => {
   const [content, setContent] = useState('');
   const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [pagination, setPagination] = useState({
+    current: 1,
+    pageSize: 10,
+    total: 0,
+  });
 
   // 暴露方法给父组件
   useImperativeHandle(ref, () => ({
     clearData: () => {
       setContent('');
       setRecords([]);
+      setPagination({
+        current: 1,
+        pageSize: 10,
+        total: 0,
+      });
     },
     loadData: () => {
       loadRecentRecords();
     }
   }));
 
-  useEffect(() => {
-    loadRecentRecords();
-  }, []);
-
   // 获取最近记录
   const loadRecentRecords = async () => {
     try {
-      // 只有在用户已登录时才获取记录
       if (!getToken()) {
         return;
       }
 
-      // 1. 获取记录ID列表
-      const listData = await request(`${API_BASE_URL}/records`);
+      setLoading(true);
+
+      // 1. 获取记录ID列表（带分页）
+      const listData = await request(
+        `${API_BASE_URL}/records?page=${pagination.current}&page_size=${pagination.pageSize}`
+      );
+      
       if (listData.error_code !== 0) {
         throw new Error(listData.error_info || 'Failed to fetch record list');
       }
       
-      const ids = listData.data.ids;
+      const { ids, total, page, page_size, page_count } = listData.data;
       
       // 2. 获取所有记录的详细内容和翻译
       const recentRecords = [];
@@ -105,11 +116,28 @@ const HomePage = forwardRef((props, ref) => {
       }
       
       setRecords(recentRecords);
+      setPagination({
+        current: page,
+        pageSize: page_size,
+        total: total,
+      });
     } catch (error) {
       console.error('加载记录失败:', error);
       message.error('加载记录失败:' + error);
+    } finally {
+      setLoading(false);
     }
   };
+
+  // 处理分页变化
+  const handleTableChange = (newPagination) => {
+    setPagination(newPagination);
+  };
+
+  // 当分页参数改变时重新加载数据
+  useEffect(() => {
+    loadRecentRecords();
+  }, [pagination.current, pagination.pageSize]);
 
   // 添加新记录
   const handleAddRecord = async () => {
@@ -195,22 +223,42 @@ const HomePage = forwardRef((props, ref) => {
       </StyledCard>
 
       <StyledCard title="最近记录">
-        {records.length === 0 ? (
-          <p>暂无记录</p>
-        ) : (
-          records.map(record => (
-            <RecordItem key={record.id}>
-              <CloseCircleOutlined 
-                className="delete-button"
-                onClick={() => handleDeleteRecord(record.id)}
+        <Spin spinning={loading}>
+          {records.length === 0 ? (
+            <p>暂无记录</p>
+          ) : (
+            <>
+              {records.map(record => (
+                <RecordItem key={record.id}>
+                  <CloseCircleOutlined 
+                    className="delete-button"
+                    onClick={() => handleDeleteRecord(record.id)}
+                  />
+                  <div className="record-content">{record.content}</div>
+                  {record.translation && (
+                    <div className="record-translation">{record.translation}</div>
+                  )}
+                </RecordItem>
+              ))}
+              <Pagination
+                style={{ marginTop: '16px', textAlign: 'right' }}
+                current={pagination.current}
+                pageSize={pagination.pageSize}
+                total={pagination.total}
+                showSizeChanger
+                showQuickJumper
+                showTotal={(total) => `共 ${total} 条记录`}
+                onChange={(page, pageSize) => 
+                  handleTableChange({
+                    current: page,
+                    pageSize: pageSize,
+                    total: pagination.total,
+                  })
+                }
               />
-              <div className="record-content">{record.content}</div>
-              {record.translation && (
-                <div className="record-translation">{record.translation}</div>
-              )}
-            </RecordItem>
-          ))
-        )}
+            </>
+          )}
+        </Spin>
       </StyledCard>
     </div>
   );
