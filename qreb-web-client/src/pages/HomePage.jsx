@@ -1,6 +1,6 @@
 import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { Card, Input, Button, Space, message, Modal, Spin, Pagination } from 'antd';
-import { CloseCircleOutlined } from '@ant-design/icons';
+import { CloseCircleOutlined, TranslationOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import { request } from '../utils/request';
 import { getToken } from '../utils/auth';
@@ -21,7 +21,7 @@ const RecordItem = styled.div`
   .record-content {
     font-size: 14px;
     margin-bottom: 4px;
-    padding-right: 24px;
+    padding-right: 48px;
   }
 
   .record-translation {
@@ -32,16 +32,25 @@ const RecordItem = styled.div`
     border-top: 1px dashed #e5e7eb;
   }
 
-  .delete-button {
+  .action-buttons {
     position: absolute;
     top: 8px;
     right: 8px;
+    display: flex;
+    gap: 8px;
+  }
+
+  .action-icon {
     color: #999;
     cursor: pointer;
     font-size: 16px;
     transition: color 0.3s;
 
     &:hover {
+      color: #1890ff;
+    }
+
+    &.delete-button:hover {
       color: #ff4d4f;
     }
   }
@@ -93,26 +102,20 @@ const HomePage = forwardRef((props, ref) => {
       
       const { ids, total, page, page_size, page_count } = listData.data;
       
-      // 2. 获取所有记录的详细内容和翻译
+      // 2. 获取所有记录的详细内容
       const recentRecords = [];
       for (const id of ids) {
-        // 获取记录内容
         const recordData = await request(`${API_BASE_URL}/records/${id}`);
         if (recordData.error_code !== 0) {
           continue;
         }
-
-        // 获取中文翻译
-        const translationData = await request(
-          `${API_BASE_URL}/records/${id}/translations?lang=zh`
-        );
         
-        const record = recordData.data;
-        if (translationData.error_code === 0) {
-          record.translation = translationData.data.zh;
-        }
-        
-        recentRecords.push(record);
+        recentRecords.push({
+          ...recordData.data,
+          showTranslation: false, // 添加控制翻译显示的状态
+          translation: null, // 初始化翻译为 null
+          translating: false, // 添加翻译加载状态
+        });
       }
       
       setRecords(recentRecords);
@@ -123,10 +126,66 @@ const HomePage = forwardRef((props, ref) => {
       });
     } catch (error) {
       console.error('加载记录失败:', error);
-      message.error('加载记录失败:' + error);
+      message.error('加载记录失败');
     } finally {
       setLoading(false);
     }
+  };
+
+  // 处理翻译请求
+  const handleTranslate = async (recordId) => {
+    try {
+      // 更新记录的翻译状态
+      setRecords(prevRecords => 
+        prevRecords.map(record => 
+          record.id === recordId 
+            ? { ...record, translating: true }
+            : record
+        )
+      );
+
+      // 获取翻译
+      const translationData = await request(
+        `${API_BASE_URL}/records/${recordId}/translations?lang=zh`
+      );
+
+      // 更新记录的翻译内容和状态
+      setRecords(prevRecords =>
+        prevRecords.map(record =>
+          record.id === recordId
+            ? {
+                ...record,
+                translation: translationData.error_code === 0 ? translationData.data.zh : null,
+                showTranslation: true,
+                translating: false,
+              }
+            : record
+        )
+      );
+    } catch (error) {
+      console.error('获取翻译失败:', error);
+      message.error('获取翻译失败');
+      
+      // 重置翻译状态
+      setRecords(prevRecords =>
+        prevRecords.map(record =>
+          record.id === recordId
+            ? { ...record, translating: false }
+            : record
+        )
+      );
+    }
+  };
+
+  // 处理翻译显示切换
+  const toggleTranslation = (recordId) => {
+    setRecords(prevRecords =>
+      prevRecords.map(record =>
+        record.id === recordId
+          ? { ...record, showTranslation: !record.showTranslation }
+          : record
+      )
+    );
   };
 
   // 处理分页变化
@@ -230,12 +289,27 @@ const HomePage = forwardRef((props, ref) => {
             <>
               {records.map(record => (
                 <RecordItem key={record.id}>
-                  <CloseCircleOutlined 
-                    className="delete-button"
-                    onClick={() => handleDeleteRecord(record.id)}
-                  />
+                  <div className="action-buttons">
+                    {!record.translation ? (
+                      <TranslationOutlined
+                        className="action-icon"
+                        spin={record.translating}
+                        onClick={() => handleTranslate(record.id)}
+                      />
+                    ) : (
+                      <TranslationOutlined
+                        className="action-icon"
+                        style={{ color: record.showTranslation ? '#1890ff' : '#999' }}
+                        onClick={() => toggleTranslation(record.id)}
+                      />
+                    )}
+                    <CloseCircleOutlined 
+                      className="action-icon delete-button"
+                      onClick={() => handleDeleteRecord(record.id)}
+                    />
+                  </div>
                   <div className="record-content">{record.content}</div>
-                  {record.translation && (
+                  {record.showTranslation && record.translation && (
                     <div className="record-translation">{record.translation}</div>
                   )}
                 </RecordItem>
@@ -249,7 +323,7 @@ const HomePage = forwardRef((props, ref) => {
                 showQuickJumper
                 showTotal={(total) => `共 ${total} 条记录`}
                 onChange={(page, pageSize) => 
-                  handleTableChange({
+                  setPagination({
                     current: page,
                     pageSize: pageSize,
                     total: pagination.total,
