@@ -53,100 +53,95 @@ const WordbookPage = forwardRef((props, ref) => {
       title: '单词',
       dataIndex: 'word',
       key: 'word',
-      width: '30%',
       render: (text) => <Text strong>{text}</Text>,
-      filteredValue: [searchText],
-      onFilter: (value, record) => 
-        record.word.toLowerCase().includes(value.toLowerCase()) ||
-        record.explanations.some(exp => 
-          exp.explanation.toLowerCase().includes(value.toLowerCase())
-        ),
     },
     {
       title: '解释',
       dataIndex: 'explanations',
       key: 'explanations',
-      render: (explanations) => (
-        <ExplanationList>
-          {explanations.map((exp, index) => (
-            <li key={index}>
-              <Text type="secondary">[{exp.type}]</Text> {exp.explanation}
-            </li>
-          ))}
-        </ExplanationList>
-      ),
+      render: (explanations) => {
+        console.log('渲染解释:', explanations);
+        return (
+          <ExplanationList>
+            {(explanations || []).map((exp, index) => (
+              <li key={index}>
+                <Text type="secondary" style={{ marginRight: 8 }}>
+                  [{exp.class}]
+                </Text>
+                <Text>{exp.explanation}</Text>
+              </li>
+            ))}
+          </ExplanationList>
+        );
+      },
     },
   ];
 
-  const fetchWords = async (page = 1, pageSize = 10) => {
+  const fetchWords = async () => {
     if (!getToken()) {
       return;
     }
 
     setLoading(true);
     try {
-      const data = await request(
-        `${API_BASE_URL}/words?page=${page}&page_size=${pageSize}`
+      const response = await request(
+        `${API_BASE_URL}/words?page=${pagination.current}&page_size=${pagination.pageSize}`
       );
-      
-      if (data.error_code === 0) {
-        setWords(data.data.words.map(word => ({
-          key: word.id,
+
+      if (response.error_code === 0) {
+        const { words, total, page, page_size, page_count } = response.data;
+        console.log('返回的单词数据:', words);
+        setWords(words.map(word => ({
+          id: word.id,
           word: word.word,
-          explanations: word.explanations,
+          explanations: word.explanations || []
         })));
-        
         setPagination({
-          current: data.data.page,
-          pageSize: data.data.page_size,
-          total: data.data.total,
+          current: page,
+          pageSize: page_size,
+          total: total,
         });
       } else {
-        message.error(data.error_info || '获取单词列表失败');
+        message.error(response.error_info || '获取单词列表失败');
       }
     } catch (error) {
       console.error('获取单词列表失败:', error);
-      message.error('获取单词列表失败，请重试');
+      message.error('获取单词列表失败');
     } finally {
       setLoading(false);
     }
   };
 
+  const handleTableChange = (newPagination) => {
+    setPagination(newPagination);
+  };
+
   useEffect(() => {
     fetchWords();
-  }, []);
-
-  const handleTableChange = (pagination) => {
-    fetchWords(pagination.current, pagination.pageSize);
-  };
-
-  const handleSearch = (value) => {
-    setSearchText(value);
-    setPagination(prev => ({
-      ...prev,
-      current: 1,
-    }));
-  };
+  }, [pagination.current, pagination.pageSize]);
 
   return (
     <div id="wordbook">
       <StyledCard title="单词本">
         <SearchWrapper>
-          <Input.Search
-            placeholder="搜索单词或解释..."
-            allowClear
-            enterButton={<SearchOutlined />}
-            size="large"
-            onSearch={handleSearch}
-            onChange={e => handleSearch(e.target.value)}
-            style={{ width: 300 }}
+          <Input
+            placeholder="搜索单词..."
+            prefix={<SearchOutlined />}
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
           />
         </SearchWrapper>
         <Spin spinning={loading}>
           <Table
             columns={columns}
             dataSource={words}
-            pagination={pagination}
+            rowKey="id"
+            pagination={{
+              ...pagination,
+              showSizeChanger: true,
+              showQuickJumper: true,
+              showTotal: (total) => `共 ${total} 个单词`,
+            }}
             onChange={handleTableChange}
           />
         </Spin>

@@ -6,11 +6,22 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+type WordTranslationResult struct {
+	Language common.Language `json:"language"`
+	Content  string          `json:"content"`
+}
+type WordExplanationResult struct {
+	Class        string                   `json:"class"`
+	Explanation  string                   `json:"explanation"`
+	Translations []*WordTranslationResult `json:"translations"`
+}
+
 type Service interface {
 	InitAIService() error
 	Translate(content string, src, dst common.Language) (string, error)
 	//DetermineType(content string) (string, error)
 	ExtractWords(content string) ([]string, error)
+	ExplainWords(words []string) (map[string][]*WordExplanationResult, error)
 }
 
 const (
@@ -43,6 +54,6 @@ func Init(supplier string) (err error) {
 	return
 }
 
-func GetAiService() Service {
+func GetService() Service {
 	return service
 }

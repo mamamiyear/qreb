@@ -37,9 +37,12 @@ func main() {
 		log.Info("init database successfully.")
 	}
 
-	_ = ai.Init(ai.SupplierVolcano)
-	
+	err = ai.Init(ai.SupplierVolcano)
+	if err != nil {
+		panic(err)
+	}
 	service.InitRecordProcessService()
+	service.InitWordProcessService()
 
 	webService := web.Service{}
 	err = webService.Init()

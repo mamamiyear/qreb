@@ -45,7 +45,9 @@ func (my *RecordStatusService) pollNewRecord() {
 		if err != nil {
 			if !errors.Is(err, gorm.ErrRecordNotFound) {
 				log.Warnf("load record(%d) failed: %s, will retry", recordID, err.Error())
-				my.queue <- recordID
+				go func(id uint) {
+					my.queue <- id
+				}(record.ID)
 			} else {
 				log.Warnf("the record(%d) is not found", recordID)
 			}
@@ -66,7 +68,9 @@ func (my *RecordStatusService) pollNewRecord() {
 			if err != nil {
 				log.Warnf("save record trans to status(%s) failed: %s", record.Status, err.Error())
 			}
-			my.queue <- record.ID
+			go func(id uint) {
+				my.queue <- id
+			}(record.ID)
 		case dao.RecordStatusTranslated:
 			log.Infof("the record(%d) has been translated", record.ID)
 			err = my.separateRecord(&record)
@@ -80,7 +84,9 @@ func (my *RecordStatusService) pollNewRecord() {
 			if err != nil {
 				log.Warnf("save record trans to status(%s) failed: %s", record.Status, err.Error())
 			}
-			my.queue <- record.ID
+			go func(id uint) {
+				my.queue <- id
+			}(record.ID)
 		case dao.RecordStatusDone:
 			log.Infof("the record(%d) has been processed done", record.ID)
 		default:
@@ -90,7 +96,7 @@ func (my *RecordStatusService) pollNewRecord() {
 }
 
 func (my *RecordStatusService) translateRecord(record *dao.Record) (err error) {
-	aiService := ai.GetAiService()
+	aiService := ai.GetService()
 	result, _ := aiService.Translate(record.Content, common.LanguageEnglish, common.LanguageChinese)
 	translation := dao.RecordTranslation{}
 	translation.RecordID = record.ID
@@ -104,8 +110,9 @@ func (my *RecordStatusService) translateRecord(record *dao.Record) (err error) {
 }
 
 func (my *RecordStatusService) separateRecord(record *dao.Record) (err error) {
-	aiService := ai.GetAiService()
+	aiService := ai.GetService()
 	results, _ := aiService.ExtractWords(record.Content)
+	wordIDs := make([]uint, 0)
 	for _, word := range results {
 		log.Tracef("get a word(%s)", word)
 		w := dao.Word{}
@@ -127,6 +134,8 @@ func (my *RecordStatusService) separateRecord(record *dao.Record) (err error) {
 			log.Errorf("save word(%s) failed", w.Content)
 			continue
 		}
+		wordIDs = append(wordIDs, w.ID)
 	}
+	GetWordProcessService().PushWords(wordIDs)
 	return nil
 }

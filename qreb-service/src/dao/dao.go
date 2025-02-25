@@ -173,10 +173,12 @@ func InitDatabase() error {
 
 	// 自动创建、变配、迁移表
 	err = db.AutoMigrate(
+		&User{},
 		&Record{},
 		&RecordTranslation{},
 		&Word{},
-		&User{},
+		&WordExplanation{},
+		&WordTranslation{},
 	)
 	if err != nil {
 		log.Errorf("auto migrate tables failed: %s", err.Error())

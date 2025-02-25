@@ -4,6 +4,7 @@ import (
 	"code.mamaiyear.site/qreb/src/common"
 	"encoding/json"
 	"gorm.io/gorm"
+	"strings"
 )
 
 type WordClass string
@@ -19,13 +20,48 @@ const (
 	Numeral      WordClass = "num."  // 数词
 	Article      WordClass = "art."  // 冠词
 	Interjection WordClass = "int."  // 感叹词
+	Determiner   WordClass = "det."
+
+	Illegal WordClass = ""
 )
+
+func GetWordShortClass(class string) WordClass {
+	class = strings.ToLower(class)
+	switch class {
+	case "noun", "n.":
+		return Noun
+	case "verb", "v.":
+		return Verb
+	case "adjective", "adj.":
+		return Adjective
+	case "adverb", "adv.":
+		return Adverb
+	case "pronoun", "pron.":
+		return Pronoun
+	case "preposition", "prep.":
+		return PrePosition
+	case "conjunction", "conj.":
+		return Conjunction
+	case "numeral", "num.":
+		return Numeral
+	case "article", "art.":
+		return Article
+	case "interjection", "int.":
+		return Interjection
+	case "determiner", "det.":
+		return Determiner
+	default:
+		return Illegal
+	}
+}
 
 type WordStatus string
 
 const (
-	WordStatusNew  WordStatus = "new"
-	WordStatusDone WordStatus = "done"
+	WordStatusNew       WordStatus = "new"
+	WordStatusExplained WordStatus = "explained"
+
+	WordStatusDone = WordStatusExplained
 )
 
 type Word struct {
@@ -35,11 +71,22 @@ type Word struct {
 	Status  WordStatus `gorm:"column:status"`
 	UserId  uint       `json:"user_id;index"`
 
-	RelatedRecordsStr string `gorm:"column:related_records;type:varchar(65535)"`
+	RelatedRecordsStr string `gorm:"column:related_records;type:text"`
 	RelatedRecords    []uint `gorm:"-"`
+}
 
-	ExplanationsStr string             `gorm:"column:explanations;type:mediumtext"`
-	Explanations    []*WordExplanation `gorm:"-"`
+type WordExplanation struct {
+	Dao[Word]
+	WordId      uint      `gorm:"column:word_id"`
+	Class       WordClass `gorm:"column:class"`
+	Explanation string    `gorm:"column:explanation"`
+}
+
+type WordTranslation struct {
+	Dao[Word]
+	WordExplanationId uint            `gorm:"column:word_explanation_id"`
+	Language          common.Language `gorm:"column:language"`
+	Content           string          `gorm:"column:content;type:longtext"`
 }
 
 func (my *Word) BeforeCreate(tx *gorm.DB) (err error) {
@@ -68,14 +115,6 @@ func (my *Word) Serialize() (err error) {
 		return err
 	}
 	my.RelatedRecordsStr = string(buf)
-	if my.Explanations == nil {
-		my.Explanations = make([]*WordExplanation, 0)
-	}
-	buf, err = json.Marshal(my.Explanations)
-	if err != nil {
-		return err
-	}
-	my.ExplanationsStr = string(buf)
 	return
 }
 
@@ -87,29 +126,5 @@ func (my *Word) Deserialize() (err error) {
 			return err
 		}
 	}
-	my.Explanations = make([]*WordExplanation, 0)
-	if len(my.ExplanationsStr) != 0 {
-		err = json.Unmarshal([]byte(my.ExplanationsStr), &my.Explanations)
-		if err != nil {
-			return err
-		}
-	}
 	return nil
-}
-
-type WordDetail struct {
-	WordExplanationsStr string             `gorm:"column:word_explanations"`
-	WordExplanations    []*WordExplanation `gorm:"-"`
-
-	//RelatedWordsStr     string    `gorm:"column:related_words;type:varchar(65535)"`
-	//RelatedWords        []uint    `gorm:"-"`
-	//RelatedPhrasesStr   string    `gorm:"column:related_phrases;type:varchar(65535)"`
-	//RelatedPhrases      []uint    `gorm:"-"`
-	//RelatedSentencesStr string    `gorm:"column:related_sentences;type:varchar(65535)"`
-	//RelatedSentences    []uint    `gorm:"-"`
-}
-
-type WordExplanation struct {
-	Class       WordClass                  `json:"class"`
-	Translation map[common.Language]string `json:"translation"`
 }

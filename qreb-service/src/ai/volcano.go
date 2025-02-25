@@ -13,6 +13,7 @@ import (
 	"github.com/volcengine/volcengine-go-sdk/volcengine"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -226,26 +227,8 @@ func (my *VolcanoService) Translate(content string, src, dst common.Language) (r
 	return
 }
 
-func (my *VolcanoService) ExtractWords(content string) (results []string, err error) {
-	results = make([]string, 0)
-	type innerResult struct {
-		ErrorCode int      `json:"error_code"`
-		ErrorInfo string   `json:"error_info"`
-		Words     []string `json:"words"`
-	}
-	roleDefinePrompt := "You are a professional English teacher and a native English speaker."
-	schema := innerResult{
-		ErrorCode: 0,
-		ErrorInfo: "",
-		Words:     []string{"first", "second"},
-	}
-	schemaBuf, err := json.Marshal(&schema)
-	template := "请给出下面这段英文中值得记忆的单词，并按照类似 %s 的json结构返回结果。如果内容不是英文，请给出非0错误码和错误信息，words 字段为空数组；如果无错误，错误码为0，错误信息为空字符串，并给出单词列表放在 words 字段数组中。英文内容为：\"%s\""
-
-	prompt := fmt.Sprintf(template, string(schemaBuf), content)
-	log.Infof("prompt: %s", prompt)
-	var client = arkruntime.NewClientWithApiKey(my.doubaoService.modelApiKey)
-	var chatContext = context.Background()
+func (my *VolcanoService) chat(role string, prompt string) (completion model.ChatCompletionResponse, err error) {
+	roleDefinePrompt := fmt.Sprintf("你是一个%s", role)
 	req := model.ChatCompletionRequest{
 		Model: my.doubaoService.model,
 		Messages: []*model.ChatCompletionMessage{
@@ -263,19 +246,154 @@ func (my *VolcanoService) ExtractWords(content string) (results []string, err er
 			},
 		},
 	}
-	resp, err := client.CreateChatCompletion(chatContext, req)
+	var client = arkruntime.NewClientWithApiKey(my.doubaoService.modelApiKey)
+	var chatContext = context.Background()
+	completion, err = client.CreateChatCompletion(chatContext, req)
+	for _, choice := range completion.Choices {
+		fmt.Printf("index:%d, value:%s\n", choice.Index, *choice.Message.Content.StringValue)
+	}
+	//type explainWordsExpectOutput struct {
+	//	ErrorCode int                          `json:"error_code"`
+	//	ErrorInfo string                       `json:"error_info"`
+	//	Words     map[string]map[string]string `json:"words"`
+	//}
+	//chatRsp := explainWordsExpectOutput{}
+	//err = json.Unmarshal([]byte(*completion.Choices[0].Message.Content.StringValue), &chatRsp)
+	//if err != nil {
+	//	req.Messages = append(req.Messages, &model.ChatCompletionMessage{
+	//		Role: model.ChatMessageRoleAssistant,
+	//		Content: &model.ChatCompletionMessageContent{
+	//			StringValue: completion.Choices[0].Message.Content.StringValue,
+	//		},
+	//	})
+	//	req.Messages = append(req.Messages, &model.ChatCompletionMessage{
+	//		Role: model.ChatMessageRoleUser,
+	//		Content: &model.ChatCompletionMessageContent{
+	//			StringValue: volcengine.String("你给出的json结构最后多了一个'}', 请重新组织"),
+	//		},
+	//	})
+	//	completion, err = client.CreateChatCompletion(chatContext, req)
+	//	for _, choice := range completion.Choices {
+	//		fmt.Printf("index:%d, value:%s\n", choice.Index, *choice.Message.Content.StringValue)
+	//	}
+	//}
+	return
+}
+
+func (my *VolcanoService) ExtractWords(content string) (results []string, err error) {
+	results = make([]string, 0)
+	role := "专业的英语老师"
+	type chatResult struct {
+		ErrorCode int      `json:"error_code"`
+		ErrorInfo string   `json:"error_info"`
+		Words     []string `json:"words"`
+	}
+	schema := chatResult{ErrorCode: 0, ErrorInfo: "", Words: []string{"first", "second"}}
+	schemaBuf, err := json.Marshal(&schema)
+	template := "请给出下面这段英文中值得记忆的单词，并按照类似 %s 的json结构返回结果。如果内容不是英文，请给出非0错误码和错误信息，words 字段为空数组；如果无错误，错误码为0，错误信息为空字符串，并给出单词列表放在 words 字段数组中。英文内容为：\"%s\""
+	prompt := fmt.Sprintf(template, string(schemaBuf), content)
+	log.Infof("extract words prompt: %s", prompt)
+	resp, err := my.chat(role, prompt)
 	if err != nil {
 		fmt.Printf("standard chat error: %v\n", err)
 		return
 	}
-	fmt.Println(*resp.Choices[0].Message.Content.StringValue)
-
-	var chatRsp innerResult
+	log.Infof("extract words response: %s", *resp.Choices[0].Message.Content.StringValue)
+	var chatRsp chatResult
 	err = json.Unmarshal([]byte(*resp.Choices[0].Message.Content.StringValue), &chatRsp)
 	if chatRsp.ErrorCode != 0 {
 		err = fmt.Errorf("doubao chat a error rsp:[%d]%s", chatRsp.ErrorCode, chatRsp.ErrorInfo)
 		return
 	}
 	results = chatRsp.Words
+	return
+}
+
+func (my *VolcanoService) ExplainWords(words []string) (results map[string][]*WordExplanationResult, err error) {
+	results = make(map[string][]*WordExplanationResult)
+	role := "专业的英语老师"
+	type wordExplanation struct {
+		Class        string            `json:"class"`
+		Explanation  string            `json:"explanation"`
+		Translations map[string]string `json:"translations"`
+	}
+	type explainWordsExpectOutput struct {
+		ErrorCode int                           `json:"error_code"`
+		ErrorInfo string                        `json:"error_info"`
+		Words     map[string][]*wordExplanation `json:"words"`
+	}
+	var genPrompt = func(words []string) (result string, err error) {
+		template := ""
+		template = template + "你的任务是将给定的英文单词按照词性进行解释和翻译，并以json结构返回结果。\n"
+		template = template + "以下是需要处理的英文单词：\n"
+		template = template + "%s\n"
+		template = template + "请按照以下步骤完成任务：\n"
+		template = template + "1. 对每个英文单词进行词性分析，判断其属于名词、动词、形容词、副词等常见词性。\n"
+		template = template + "2. 为每个单词的每个词性提供准确的中文翻译。\n"
+		template = template + "3. 为每个单词的每个词性提供简单且清晰的英文解释，说明其基本含义和用法。\n"
+		template = template + "4. json对象包含两个错误码和错误信息的键，在出现错误时填写，还包含一个键，其值为一个map，存放正确处理后的结果。\n"
+		template = template + "5. 将每个单词的词性、中文翻译和英文解释整理成一个json对象放入上述的map，单词作为键，其值为另一个包含\"词性\"、\"中文翻译\"和\"英文解释\"的json对象。\n"
+		template = template + "例如，对于输入 \"apple\"，输出的json结构应该如下：\n"
+		template = template + "%s\n"
+		template = template + "请在仅输出最终的json结果，不要附加其他标注、注释或解释。"
+		wordList := "<words>\n%s<words>"
+		wordItem := "<word>%s</word>\n"
+		wordItems := make([]string, 0)
+		for _, word := range words {
+			wordItems = append(wordItems, fmt.Sprintf(wordItem, word))
+		}
+		wordList = fmt.Sprintf(wordList, strings.Join(wordItems, ""))
+		schema := explainWordsExpectOutput{
+			ErrorCode: 0,
+			ErrorInfo: "",
+			Words:     make(map[string][]*wordExplanation),
+		}
+		schema.Words["apple"] = make([]*wordExplanation, 0)
+		schema.Words["apple"] = append(schema.Words["apple"], &wordExplanation{
+			Class:        "n.",
+			Explanation:  "A round fruit with red, green, or yellow skin and a white inside.",
+			Translations: map[string]string{"zh": "苹果"},
+		})
+		schemaBuf, err := json.MarshalIndent(&schema, "", "  ")
+		if err != nil {
+			return "", err
+		}
+		result = fmt.Sprintf(template, wordList, string(schemaBuf))
+		return
+	}
+	prompt, err := genPrompt(words)
+	log.Infof("explain words prompt: %s", prompt)
+	resp, err := my.chat(role, prompt)
+	if err != nil {
+		fmt.Printf("standard chat error: %v\n", err)
+		return
+	}
+	log.Infof("explain words response: %s", *resp.Choices[0].Message.Content.StringValue)
+	var chatRsp explainWordsExpectOutput
+	err = json.Unmarshal([]byte(*resp.Choices[0].Message.Content.StringValue), &chatRsp)
+	if err != nil {
+
+	}
+	if chatRsp.ErrorCode != 0 {
+		err = fmt.Errorf("doubao chat a error rsp:[%d]%s", chatRsp.ErrorCode, chatRsp.ErrorInfo)
+		return
+	}
+	for word, exps := range chatRsp.Words {
+		results[word] = make([]*WordExplanationResult, 0)
+		for _, exp := range exps {
+			expRes := WordExplanationResult{
+				Class:        exp.Class,
+				Explanation:  exp.Explanation,
+				Translations: make([]*WordTranslationResult, 0),
+			}
+			for lang, trans := range exp.Translations {
+				expRes.Translations = append(expRes.Translations, &WordTranslationResult{
+					Content:  trans,
+					Language: common.GetLanguage(lang),
+				})
+			}
+			results[word] = append(results[word], &expRes)
+		}
+	}
 	return
 }

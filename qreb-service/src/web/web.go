@@ -415,10 +415,14 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 			Page     int  `form:"page" json:"page"`
 			PageSize int  `form:"page_size" json:"page_size"`
 		}
+		type WordExp struct {
+			Class       string `json:"class"`
+			Explanation string `json:"explanation"`
+		}
 		type WordRsp struct {
-			ID           uint                   `json:"id"`
-			Word         string                 `json:"word"`
-			Explanations []*dao.WordExplanation `json:"explanations"`
+			ID           uint       `json:"id"`
+			Word         string     `json:"word"`
+			Explanations []*WordExp `json:"explanations"`
 		}
 		var req GetReq
 		err = ctx.ShouldBindUri(&req)
@@ -473,7 +477,7 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 			// 分页查询
 			results := make([]*dao.Word, 0)
 			err = dao.GetDb().Model(&dao.Word{}).
-				Select("id", "content", "explanations").
+				Select("id", "content").
 				Order("created_at DESC").
 				Offset((req.Page-1)*req.PageSize).
 				Limit(req.PageSize).
@@ -488,10 +492,23 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 				return
 			}
 			for _, result := range results {
+				exps := make([]*dao.WordExplanation, 0)
+				err = dao.GetDb().Model(&dao.WordExplanation{}).Where("word_id = ?", result.ID).Find(&exps).Error
+				if err != nil {
+					ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
+					return
+				}
+				explanations := make([]*WordExp, 0)
+				for _, exp := range exps {
+					explanations = append(explanations, &WordExp{
+						Class:       string(exp.Class),
+						Explanation: exp.Explanation,
+					})
+				}
 				rsp.Words = append(rsp.Words, &WordRsp{
 					ID:           result.ID,
 					Word:         result.Content,
-					Explanations: result.Explanations,
+					Explanations: explanations,
 				})
 			}
 			ctx.JSON(http.StatusOK, OkRsp(&rsp))
@@ -507,10 +524,23 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
 				return
 			}
+			exps := make([]*dao.WordExplanation, 0)
+			err = dao.GetDb().Model(&dao.WordExplanation{}).Where("word_id = ?", word.ID).Find(&exps).Error
+			if err != nil {
+				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
+				return
+			}
+			explanations := make([]*WordExp, 0)
+			for _, exp := range exps {
+				explanations = append(explanations, &WordExp{
+					Class:       string(exp.Class),
+					Explanation: exp.Explanation,
+				})
+			}
 			var rsp = WordRsp{
 				ID:           word.ID,
 				Word:         word.Content,
-				Explanations: word.Explanations,
+				Explanations: explanations,
 			}
 			ctx.JSON(http.StatusOK, OkRsp(&rsp))
 			return

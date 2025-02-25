@@ -1,5 +1,7 @@
 package common
 
+import "strings"
+
 type Language string
 
 /*
@@ -20,3 +22,15 @@ const (
 	LanguageEnglish Language = "en"
 	LanguageChinese Language = "zh"
 )
+
+func GetLanguage(language string) Language {
+	lang := strings.ToLower(language)
+	switch lang {
+	case "en", "english":
+		return LanguageEnglish
+	case "zh", "chinese":
+		return LanguageChinese
+	default:
+		return LanguageEnglish
+	}
+}

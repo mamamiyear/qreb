@@ -37,3 +37,8 @@ func (my *MockService) ExtractWords(content string) (results []string, err error
 	results = gslice.Filter(results, func(s string) bool { return len(s) > 1 })
 	return
 }
+
+func (my *MockService) ExplainWords(words []string) (results map[string][]*WordExplanationResult, err error) {
+	results = make(map[string][]*WordExplanationResult)
+	return
+}

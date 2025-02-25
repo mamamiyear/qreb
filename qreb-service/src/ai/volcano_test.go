@@ -2,6 +2,7 @@ package ai
 
 import (
 	"code.mamaiyear.site/qreb/src/common"
+	"encoding/json"
 	"fmt"
 	"github.com/spf13/viper"
 	"testing"
@@ -44,4 +45,20 @@ func TestExtractWord(t *testing.T) {
 		t.Fatal(err)
 	}
 	fmt.Printf("%v", words)
+}
+
+func TestExplainWord(t *testing.T) {
+	var err error
+	svc, err := initVolcano()
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := []string{"telescope"}
+	//content := "这是太阳系另一个区域，非常遥远，远到所有的航天器和望远镜都难以企及。"
+	explanations, err := svc.ExplainWords(words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf, _ := json.Marshal(explanations)
+	fmt.Println(string(buf))
 }
