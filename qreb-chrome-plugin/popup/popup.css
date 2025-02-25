@@ -78,46 +78,77 @@ h2 {
 }
 
 .record-item {
-  position: relative;  /* 添加相对定位 */
   padding: 12px;
   border: 1px solid #e5e7eb;
   border-radius: 4px;
   margin-bottom: 8px;
+  position: relative;
 }
 
-.delete-button {
+.record-content {
+  font-size: 14px;
+  margin-bottom: 4px;
+  padding-right: 32px;  /* 减小右侧间距 */
+}
+
+/* 修改操作按钮样式 */
+.action-buttons {
   position: absolute;
   top: 8px;
   right: 8px;
-  width: 16px;
-  height: 16px;
-  line-height: 16px;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.action-icon {
   color: #999;
   cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  transition: all 0.2s ease;
+  opacity: 0;  /* 默认都隐藏 */
+}
+
+/* 鼠标悬停到记录项时显示所有按钮 */
+.record-item:hover .action-icon {
+  opacity: 1;
+}
+
+/* 翻译按钮样式 */
+.action-icon.translate-button {
+  font-size: 14px;
+}
+
+/* 删除按钮样式 */
+.action-icon.delete-button {
   font-size: 16px;
-  opacity: 0;  /* 默认隐藏 */
-  transition: opacity 0.3s, color 0.3s;
 }
 
-.record-item:hover .delete-button {
-  opacity: 1;  /* 鼠标悬停时显示 */
+/* 按钮悬停效果 */
+.action-icon:hover {
+  color: #1890ff;
+  background: none;
+  transform: scale(1.1);
 }
 
-.delete-button:hover {
+.action-icon.delete-button:hover {
   color: #ff4d4f;
 }
 
-/* 为内容添加右侧padding，避免与删除按钮重叠 */
-.record-content {
-  padding-right: 24px;
+.action-icon.active {
+  color: #1890ff;
+  opacity: 1;  /* 激活状态下保持显示 */
 }
 
-.record-context {
-  font-size: 12px;
-  color: #6b7280;
+.action-icon.active:hover {
+  transform: none;
 }
 
+/* 修改翻译文本样式 */
 .record-translation {
   font-size: 12px;
   color: #6b7280;
