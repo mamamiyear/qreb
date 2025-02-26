@@ -13,3 +13,4 @@ tools/bin/*
 qreb-web-client/node_modules/*
 qreb-service/qreb.log
 qreb-service/qreb.rc.yaml
+qreb-service/qreb*.log
