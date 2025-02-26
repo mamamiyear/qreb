@@ -14,6 +14,7 @@ import WordbookPage from './pages/WordbookPage';
 import LoginModal from './components/LoginModal';
 import RegisterModal from './components/RegisterModal';
 import { getToken, getUser, clearAuth, setToken, setUser } from './utils/auth';
+import { BrowserRouter as Router, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
 const { Header, Sider, Content } = Layout;
 
@@ -61,14 +62,36 @@ const UserArea = styled.div`
   gap: 8px;
 `;
 
-const App = () => {
+const ContentWrapper = styled(Content)`
+  padding: 24px;
+  margin: 0;
+  min-height: 280px;
+`;
+
+const MainLayout = () => {
   const [collapsed, setCollapsed] = useState(false);
-  const [selectedKey, setSelectedKey] = useState('1');
+  const [selectedKey, setSelectedKey] = useState('home');
   const [loginVisible, setLoginVisible] = useState(false);
   const [registerVisible, setRegisterVisible] = useState(false);
   const [user, setCurrentUser] = useState(getUser());
   const homePageRef = useRef(null);
   const wordbookRef = useRef(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  React.useEffect(() => {
+    if (location.pathname === '/wordbook') {
+      setSelectedKey('wordbook');
+    } else {
+      setSelectedKey('home');
+    }
+  }, [location]);
+
+  React.useEffect(() => {
+    if (!getToken()) {
+      setLoginVisible(true);
+    }
+  }, []);
 
   const handleLoginSuccess = (data) => {
     setToken(data.token);
@@ -76,9 +99,9 @@ const App = () => {
     setCurrentUser(data.user);
     setLoginVisible(false);
 
-    if (selectedKey === '1' && homePageRef.current) {
+    if (selectedKey === 'home' && homePageRef.current) {
       homePageRef.current.loadData();
-    } else if (selectedKey === '2' && wordbookRef.current) {
+    } else if (selectedKey === 'wordbook' && wordbookRef.current) {
       wordbookRef.current.loadData();
     }
   };
@@ -102,6 +125,7 @@ const App = () => {
       }
       
       message.success('已退出登录');
+      navigate('/login');
     } catch (error) {
       console.error('退出失败:', error);
     }
@@ -116,14 +140,10 @@ const App = () => {
   );
 
   const renderContent = () => {
-    switch (selectedKey) {
-      case '1':
-        return <HomePage ref={homePageRef} />;
-      case '2':
-        return <WordbookPage ref={wordbookRef} />;
-      default:
-        return <HomePage ref={homePageRef} />;
+    if (location.pathname === '/wordbook') {
+      return <WordbookPage ref={wordbookRef} />;
     }
+    return <HomePage ref={homePageRef} />;
   };
 
   return (
@@ -133,13 +153,16 @@ const App = () => {
         <Menu 
           theme="dark" 
           mode="inline" 
-          defaultSelectedKeys={['1']}
-          onSelect={({key}) => setSelectedKey(key)}
+          selectedKeys={[selectedKey]}
+          onSelect={({key}) => {
+            setSelectedKey(key);
+            navigate(key === 'home' ? '/' : `/${key}`);
+          }}
         >
-          <Menu.Item key="1" icon={<HomeOutlined />}>
+          <Menu.Item key="home" icon={<HomeOutlined />}>
             首页
           </Menu.Item>
-          <Menu.Item key="2" icon={<BookOutlined />}>
+          <Menu.Item key="wordbook" icon={<BookOutlined />}>
             单词本
           </Menu.Item>
         </Menu>
@@ -178,7 +201,7 @@ const App = () => {
 
       <LoginModal
         visible={loginVisible}
-        onCancel={() => setLoginVisible(false)}
+        onCancel={() => getToken() && setLoginVisible(false)}
         onSuccess={handleLoginSuccess}
       />
       <RegisterModal
@@ -190,6 +213,16 @@ const App = () => {
         }}
       />
     </StyledLayout>
+  );
+};
+
+const App = () => {
+  return (
+    <Router>
+      <Routes>
+        <Route path="*" element={<MainLayout />} />
+      </Routes>
+    </Router>
   );
 };
 
