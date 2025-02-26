@@ -77,6 +77,15 @@ const WordbookPage = forwardRef((props, ref) => {
     },
   ];
 
+  const handleSearch = (value) => {
+    setSearchText(value);
+    // 重置到第一页
+    setPagination({
+      ...pagination,
+      current: 1,
+    });
+  };
+
   const fetchWords = async () => {
     if (!getToken()) {
       return;
@@ -84,9 +93,12 @@ const WordbookPage = forwardRef((props, ref) => {
 
     setLoading(true);
     try {
-      const response = await request(
-        `${API_BASE_URL}/words?page=${pagination.current}&page_size=${pagination.pageSize}`
-      );
+      // 添加搜索参数
+      const url = `${API_BASE_URL}/words?page=${pagination.current}&page_size=${pagination.pageSize}${
+        searchText ? `&keyword=${encodeURIComponent(searchText.trim())}` : ''
+      }`;
+      
+      const response = await request(url);
 
       if (response.error_code === 0) {
         const { words, total, page, page_size, page_count } = response.data;
@@ -118,7 +130,7 @@ const WordbookPage = forwardRef((props, ref) => {
 
   useEffect(() => {
     fetchWords();
-  }, [pagination.current, pagination.pageSize]);
+  }, [pagination.current, pagination.pageSize, searchText]);
 
   return (
     <div id="wordbook">
@@ -128,7 +140,8 @@ const WordbookPage = forwardRef((props, ref) => {
             placeholder="搜索单词..."
             prefix={<SearchOutlined />}
             value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
+            onChange={(e) => handleSearch(e.target.value)}
+            style={{ width: 200 }}
           />
         </SearchWrapper>
         <Spin spinning={loading}>
