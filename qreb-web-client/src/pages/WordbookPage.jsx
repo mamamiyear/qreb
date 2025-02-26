@@ -1,6 +1,6 @@
 import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
-import { Card, Table, Typography, Spin, message, Input } from 'antd';
-import { SearchOutlined } from '@ant-design/icons';
+import { Card, Table, Typography, Spin, message, Input, Space } from 'antd';
+import { SearchOutlined, TranslationOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import { request } from '../utils/request';
 import { getToken } from '../utils/auth';
@@ -22,6 +22,44 @@ const SearchWrapper = styled.div`
   margin-bottom: 16px;
 `;
 
+const TranslationIcon = styled(TranslationOutlined)`
+  margin-left: 8px;
+  color: #999;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover {
+    color: #1890ff;
+    transform: scale(1.1);
+  }
+
+  &.active {
+    color: #1890ff;
+  }
+`;
+
+const TranslationWrapper = styled.div`
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e5e7eb;
+  font-size: 12px;
+  color: #666;
+`;
+
+const TranslationItem = styled.div`
+  margin-top: 4px;
+  padding-left: 8px;
+
+  .language-tag {
+    display: inline-block;
+    padding: 0 4px;
+    margin-right: 8px;
+    background: #f0f0f0;
+    border-radius: 2px;
+    color: #666;
+  }
+`;
+
 const WordbookPage = forwardRef((props, ref) => {
   const [loading, setLoading] = useState(false);
   const [words, setWords] = useState([]);
@@ -31,6 +69,8 @@ const WordbookPage = forwardRef((props, ref) => {
     pageSize: 10,
     total: 0,
   });
+  const [translatingWords, setTranslatingWords] = useState(new Set());
+  const [wordTranslations, setWordTranslations] = useState({});
 
   // 暴露方法给父组件
   useImperativeHandle(ref, () => ({
@@ -53,15 +93,23 @@ const WordbookPage = forwardRef((props, ref) => {
       title: '单词',
       dataIndex: 'word',
       key: 'word',
-      render: (text) => <Text strong>{text}</Text>,
+      render: (text, record) => (
+        <Space>
+          <Text strong>{text}</Text>
+          <TranslationIcon 
+            spin={translatingWords.has(record.id)}
+            className={wordTranslations[record.id] ? 'active' : ''}
+            onClick={() => handleTranslate(record.id)}
+          />
+        </Space>
+      ),
     },
     {
       title: '解释',
       dataIndex: 'explanations',
       key: 'explanations',
-      render: (explanations) => {
-        console.log('渲染解释:', explanations);
-        return (
+      render: (explanations, record) => (
+        <div>
           <ExplanationList>
             {(explanations || []).map((exp, index) => (
               <li key={index}>
@@ -69,11 +117,21 @@ const WordbookPage = forwardRef((props, ref) => {
                   [{exp.class}]
                 </Text>
                 <Text>{exp.explanation}</Text>
+                {wordTranslations[record.id] && wordTranslations[record.id][index]?.translations && (
+                  <TranslationWrapper>
+                    {wordTranslations[record.id][index].translations.map((trans, tIndex) => (
+                      <TranslationItem key={tIndex}>
+                        <span className="language-tag">{trans.language}</span>
+                        {trans.content}
+                      </TranslationItem>
+                    ))}
+                  </TranslationWrapper>
+                )}
               </li>
             ))}
           </ExplanationList>
-        );
-      },
+        </div>
+      ),
     },
   ];
 
@@ -126,6 +184,43 @@ const WordbookPage = forwardRef((props, ref) => {
 
   const handleTableChange = (newPagination) => {
     setPagination(newPagination);
+  };
+
+  const handleTranslate = async (wordId) => {
+    try {
+      if (wordTranslations[wordId]) {
+        // 如果已有翻译，则切换显示/隐藏
+        setWordTranslations(prev => ({
+          ...prev,
+          [wordId]: undefined
+        }));
+        return;
+      }
+
+      setTranslatingWords(prev => new Set(prev).add(wordId));
+
+      const response = await request(
+        `${API_BASE_URL}/words/${wordId}?lang=zh`
+      );
+
+      if (response.error_code === 0) {
+        setWordTranslations(prev => ({
+          ...prev,
+          [wordId]: response.data.explanations
+        }));
+      } else {
+        message.error('获取翻译失败');
+      }
+    } catch (error) {
+      console.error('获取翻译失败:', error);
+      message.error('获取翻译失败');
+    } finally {
+      setTranslatingWords(prev => {
+        const next = new Set(prev);
+        next.delete(wordId);
+        return next;
+      });
+    }
   };
 
   useEffect(() => {

@@ -415,14 +415,20 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 	switch method {
 	case http.MethodGet:
 		type GetReq struct {
-			ID       uint   `uri:"id" json:"id"`
-			Page     int    `form:"page" json:"page"`
-			PageSize int    `form:"page_size" json:"page_size"`
-			Keyword  string `form:"keyword" json:"keyword"`
+			ID        uint              `uri:"id" json:"id"`
+			Page      int               `form:"page" json:"page"`
+			PageSize  int               `form:"page_size" json:"page_size"`
+			Keyword   string            `form:"keyword" json:"keyword"`
+			Languages []common.Language `form:"lang" json:"languages"`
+		}
+		type WordTranslation struct {
+			Language string `json:"language"`
+			Content  string `json:"content"`
 		}
 		type WordExp struct {
-			Class       string `json:"class"`
-			Explanation string `json:"explanation"`
+			Class        string             `json:"class"`
+			Explanation  string             `json:"explanation"`
+			Translations []*WordTranslation `json:"translations,omitempty"`
 		}
 		type WordRsp struct {
 			ID           uint       `json:"id"`
@@ -511,8 +517,9 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 				explanations := make([]*WordExp, 0)
 				for _, exp := range exps {
 					explanations = append(explanations, &WordExp{
-						Class:       string(exp.Class),
-						Explanation: exp.Explanation,
+						Class:        string(exp.Class),
+						Explanation:  exp.Explanation,
+						Translations: nil,
 					})
 				}
 				rsp.Words = append(rsp.Words, &WordRsp{
@@ -542,10 +549,27 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 			}
 			explanations := make([]*WordExp, 0)
 			for _, exp := range exps {
-				explanations = append(explanations, &WordExp{
-					Class:       string(exp.Class),
-					Explanation: exp.Explanation,
-				})
+				wordExp := WordExp{
+					Class:        string(exp.Class),
+					Explanation:  exp.Explanation,
+					Translations: nil,
+				}
+				translations := make([]*dao.WordTranslation, 0)
+				if len(req.Languages) == 0 {
+					dao.GetDb().Model(&dao.WordTranslation{}).Where("word_explanation_id = ?", exp.ID).Find(&translations)
+				} else {
+					dao.GetDb().Model(&dao.WordTranslation{}).Where("word_explanation_id = ? AND language in ?", exp.ID, req.Languages).Find(&translations)
+				}
+				if len(translations) > 0 {
+					wordExp.Translations = make([]*WordTranslation, len(translations))
+					for i, translation := range translations {
+						wordExp.Translations[i] = &WordTranslation{
+							Language: string(translation.Language),
+							Content:  translation.Content,
+						}
+					}
+				}
+				explanations = append(explanations, &wordExp)
 			}
 			var rsp = WordRsp{
 				ID:           word.ID,
