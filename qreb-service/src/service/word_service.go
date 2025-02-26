@@ -150,7 +150,6 @@ func (my *WordService) batchExplainWords(words []*dao.Word) (result map[uint]err
 		if err != nil {
 			log.Errorf("save word(%d) explanaitons and translations and status failed: %v", word.ID, err)
 			result[word.ID] = err
-			return
 		}
 	}
 	return

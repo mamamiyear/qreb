@@ -28,13 +28,13 @@ const (
 func GetWordShortClass(class string) WordClass {
 	class = strings.ToLower(class)
 	switch class {
-	case "noun", "n.":
+	case "noun", "n.", "s.":
 		return Noun
 	case "verb", "v.":
 		return Verb
-	case "adjective", "adj.":
+	case "adjective", "adj.", "a.":
 		return Adjective
-	case "adverb", "adv.":
+	case "adverb", "adv.", "d.":
 		return Adverb
 	case "pronoun", "pron.":
 		return Pronoun

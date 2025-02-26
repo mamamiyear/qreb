@@ -252,31 +252,6 @@ func (my *VolcanoService) chat(role string, prompt string) (completion model.Cha
 	for _, choice := range completion.Choices {
 		fmt.Printf("index:%d, value:%s\n", choice.Index, *choice.Message.Content.StringValue)
 	}
-	//type explainWordsExpectOutput struct {
-	//	ErrorCode int                          `json:"error_code"`
-	//	ErrorInfo string                       `json:"error_info"`
-	//	Words     map[string]map[string]string `json:"words"`
-	//}
-	//chatRsp := explainWordsExpectOutput{}
-	//err = json.Unmarshal([]byte(*completion.Choices[0].Message.Content.StringValue), &chatRsp)
-	//if err != nil {
-	//	req.Messages = append(req.Messages, &model.ChatCompletionMessage{
-	//		Role: model.ChatMessageRoleAssistant,
-	//		Content: &model.ChatCompletionMessageContent{
-	//			StringValue: completion.Choices[0].Message.Content.StringValue,
-	//		},
-	//	})
-	//	req.Messages = append(req.Messages, &model.ChatCompletionMessage{
-	//		Role: model.ChatMessageRoleUser,
-	//		Content: &model.ChatCompletionMessageContent{
-	//			StringValue: volcengine.String("你给出的json结构最后多了一个'}', 请重新组织"),
-	//		},
-	//	})
-	//	completion, err = client.CreateChatCompletion(chatContext, req)
-	//	for _, choice := range completion.Choices {
-	//		fmt.Printf("index:%d, value:%s\n", choice.Index, *choice.Message.Content.StringValue)
-	//	}
-	//}
 	return
 }
 
@@ -288,10 +263,29 @@ func (my *VolcanoService) ExtractWords(content string) (results []string, err er
 		ErrorInfo string   `json:"error_info"`
 		Words     []string `json:"words"`
 	}
-	schema := chatResult{ErrorCode: 0, ErrorInfo: "", Words: []string{"first", "second"}}
-	schemaBuf, err := json.Marshal(&schema)
-	template := "请给出下面这段英文中值得记忆的单词，并按照类似 %s 的json结构返回结果。如果内容不是英文，请给出非0错误码和错误信息，words 字段为空数组；如果无错误，错误码为0，错误信息为空字符串，并给出单词列表放在 words 字段数组中。英文内容为：\"%s\""
-	prompt := fmt.Sprintf(template, string(schemaBuf), content)
+	var genPrompt = func() (result string, err error) {
+		template := "你的任务是从给定的英文内容中找出值得记忆的单词，并按照特定的json结构返回结果。\n"
+		template = template + "以下是英文内容：\n"
+		template = template + "<EnglishContent>\n%s\n</EnglishContent>\n"
+		template = template + "1. 英文单词如果是专有名词，首字母请大写；如果是一般词汇，请返回小写，并采用一般时态、语态。\n"
+		template = template + "2. 忽略过于简单的小学词汇或初学者词汇，如 I、a、an、is、do 等。\n"
+		template = template + "3. 如果无错误，错误码为0，错误信息为空字符串，并给出单词列表放在 words 字段数组中；如果出现错误，例如内容不是英文，请给出非0错误码和错误信息，words 字段为空数组。\n"
+		template = template + "输出结果应是严格符合 %s 格式的json字符串，请不要输出其他的注解、注释、说明等内容。"
+
+		schema := chatResult{ErrorCode: 0, ErrorInfo: "", Words: []string{"word1", "word2"}}
+		schemaBuf, err := json.Marshal(&schema)
+
+		result = fmt.Sprintf(template, content, string(schemaBuf))
+		return
+	}
+
+	//template := "请给出下面这段英文中值得记忆的单词，并按照类似 %s 的json结构返回结果。如果内容不是英文，请给出非0错误码和错误信息，words 字段为空数组；如果无错误，错误码为0，错误信息为空字符串，并给出单词列表放在 words 字段数组中。英文内容为：\"%s\""
+	//prompt := fmt.Sprintf(template, string(schemaBuf), content)
+	prompt, err := genPrompt()
+	if err != nil {
+		log.Errorf("failed to gen prompt, error: %v", err)
+		return
+	}
 	log.Infof("extract words prompt: %s", prompt)
 	resp, err := my.chat(role, prompt)
 	if err != nil {
@@ -322,9 +316,8 @@ func (my *VolcanoService) ExplainWords(words []string) (results map[string][]*Wo
 		ErrorInfo string                        `json:"error_info"`
 		Words     map[string][]*wordExplanation `json:"words"`
 	}
-	var genPrompt = func(words []string) (result string, err error) {
-		template := ""
-		template = template + "你的任务是将给定的英文单词按照词性进行解释和翻译，并以json结构返回结果。\n"
+	var genPrompt = func() (result string, err error) {
+		template := "你的任务是将给定的英文单词按照词性进行解释和翻译，并以json结构返回结果。\n"
 		template = template + "以下是需要处理的英文单词：\n"
 		template = template + "%s\n"
 		template = template + "请按照以下步骤完成任务：\n"
@@ -335,7 +328,7 @@ func (my *VolcanoService) ExplainWords(words []string) (results map[string][]*Wo
 		template = template + "5. 将每个单词的词性、中文翻译和英文解释整理成一个json对象放入上述的map，单词作为键，其值为另一个包含\"词性\"、\"中文翻译\"和\"英文解释\"的json对象。\n"
 		template = template + "例如，对于输入 \"apple\"，输出的json结构应该如下：\n"
 		template = template + "%s\n"
-		template = template + "请在仅输出最终的json结果，不要附加其他标注、注释或解释。"
+		template = template + "输出结果应是严格符合 json 格式，不要附加其他标注、注释或解释。"
 		wordList := "<words>\n%s<words>"
 		wordItem := "<word>%s</word>\n"
 		wordItems := make([]string, 0)
@@ -361,7 +354,11 @@ func (my *VolcanoService) ExplainWords(words []string) (results map[string][]*Wo
 		result = fmt.Sprintf(template, wordList, string(schemaBuf))
 		return
 	}
-	prompt, err := genPrompt(words)
+	prompt, err := genPrompt()
+	if err != nil {
+		log.Errorf("failed to gen prompt, error: %v", err)
+		return
+	}
 	log.Infof("explain words prompt: %s", prompt)
 	resp, err := my.chat(role, prompt)
 	if err != nil {
