@@ -2,10 +2,8 @@ import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'rea
 import { Card, Table, Typography, Spin, message, Input, Space } from 'antd';
 import { SearchOutlined, TranslationOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
-import { request } from '../utils/request';
+import {API_BASE_URL, request} from '../utils/request';
 import { getToken } from '../utils/auth';
-
-const API_BASE_URL = 'http://localhost:10089/api';
 
 const { Text } = Typography;
 

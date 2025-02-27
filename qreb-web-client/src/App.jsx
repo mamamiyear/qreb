@@ -15,6 +15,7 @@ import LoginModal from './components/LoginModal';
 import RegisterModal from './components/RegisterModal';
 import { getToken, getUser, clearAuth, setToken, setUser } from './utils/auth';
 import { BrowserRouter as Router, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import {API_BASE_URL} from "./utils/request";
 
 const { Header, Sider, Content } = Layout;
 
@@ -108,7 +109,7 @@ const MainLayout = () => {
 
   const handleLogout = async () => {
     try {
-      await fetch('http://localhost:10089/api/users/logout', {
+      await fetch(`${API_BASE_URL}/users/logout`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${getToken()}`,

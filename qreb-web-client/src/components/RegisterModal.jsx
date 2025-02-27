@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, Form, Input, message } from 'antd';
+import {API_BASE_URL} from "../utils/request";
 
 const RegisterModal = ({ visible, onCancel, onSuccess }) => {
   const [form] = Form.useForm();
@@ -10,7 +11,7 @@ const RegisterModal = ({ visible, onCancel, onSuccess }) => {
       const values = await form.validateFields();
       setLoading(true);
       
-      const response = await fetch('http://localhost:10089/api/users/register', {
+      const response = await fetch(`${API_BASE_URL}/users/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

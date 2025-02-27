@@ -2,10 +2,8 @@ import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'rea
 import { Card, Input, Button, Space, message, Modal, Spin, Pagination } from 'antd';
 import { CloseCircleOutlined, TranslationOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
-import { request } from '../utils/request';
+import {API_BASE_URL, request} from '../utils/request';
 import { getToken } from '../utils/auth';
-
-const API_BASE_URL = 'http://localhost:10089/api';
 
 const StyledCard = styled(Card)`
   margin-bottom: 20px;
