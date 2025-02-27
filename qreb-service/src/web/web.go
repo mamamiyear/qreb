@@ -1,6 +1,7 @@
 package web
 
 import (
+	"code.mamaiyear.site/qreb/src/utils"
 	"errors"
 	"fmt"
 	"net/http"
@@ -74,13 +75,41 @@ func (my *Service) Init() error {
 
 func (my *Service) daemon() {
 	for {
-		time.Sleep(time.Minute * 10)
+		time.Sleep(time.Minute * 60)
 	}
 }
 
-func (my *Service) Run(addr string) error {
-	go my.daemon()
-	return my.engine.Run(addr)
+func (my *Service) runHttpServer() {
+	err := my.engine.Run(fmt.Sprintf(":%d", common.Arguments.HttpServerPort))
+	if err != nil {
+		log.Fatalf("run http web service failed: %s", err.Error())
+	}
+}
+
+func (my *Service) runHttpsServer() {
+	certExisted, err := utils.IsFileExisted(common.Arguments.CertificateFile)
+	if err != nil {
+		log.Fatalf("check certificate file failed: %s", err.Error())
+	}
+	pkeyExisted, err := utils.IsFileExisted(common.Arguments.PrivateKeyFile)
+	if err != nil {
+		log.Fatalf("check private key file failed: %s", err.Error())
+	}
+
+	if certExisted && pkeyExisted {
+		err = my.engine.RunTLS(fmt.Sprintf(":%d", common.Arguments.HttpsServerPort), common.Arguments.CertificateFile, common.Arguments.PrivateKeyFile)
+		if err != nil {
+			log.Fatalf("run https web service failed: %s", err.Error())
+		}
+	} else {
+		log.Infof("not found ssl cert file: %s or pkey file: %s", common.Arguments.CertificateFile, common.Arguments.PrivateKeyFile)
+	}
+}
+
+func (my *Service) Run() {
+	go my.runHttpServer()
+	go my.runHttpsServer()
+	my.daemon()
 }
 
 func (my *Service) initApi() error {

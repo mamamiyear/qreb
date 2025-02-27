@@ -51,12 +51,6 @@ func main() {
 	} else {
 		log.Info("init web service successfully.")
 	}
-	err = webService.Run(fmt.Sprintf(":%d", common.Arguments.ServerPort))
-	if err != nil {
-		log.Fatalf("run web service failed: %s", err.Error())
-	} else {
-		log.Info("run web service successfully.")
-	}
 
-	log.Info("Qreb, Started!")
+	webService.Run()
 }
