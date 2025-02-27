@@ -63,12 +63,6 @@ const UserArea = styled.div`
   gap: 8px;
 `;
 
-const ContentWrapper = styled(Content)`
-  padding: 24px;
-  margin: 0;
-  min-height: 280px;
-`;
-
 const MainLayout = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [selectedKey, setSelectedKey] = useState('home');
@@ -202,7 +196,9 @@ const MainLayout = () => {
 
       <LoginModal
         visible={loginVisible}
-        onCancel={() => getToken() && setLoginVisible(false)}
+        onCancel={() => {
+          setLoginVisible(false);
+        }}
         onSuccess={handleLoginSuccess}
       />
       <RegisterModal
