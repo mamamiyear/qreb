@@ -1,4 +1,4 @@
-import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
+import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback } from 'react';
 import { Card, Table, Typography, Spin, message, Input, Space } from 'antd';
 import { SearchOutlined, TranslationOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
@@ -62,11 +62,9 @@ const WordbookPage = forwardRef((props, ref) => {
   const [loading, setLoading] = useState(false);
   const [words, setWords] = useState([]);
   const [searchText, setSearchText] = useState('');
-  const [pagination, setPagination] = useState({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-  });
+  const [current, setCurrent] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [total, setTotal] = useState(0);
   const [translatingWords, setTranslatingWords] = useState(new Set());
   const [wordTranslations, setWordTranslations] = useState({});
 
@@ -75,11 +73,9 @@ const WordbookPage = forwardRef((props, ref) => {
     clearData: () => {
       setWords([]);
       setSearchText('');
-      setPagination({
-        current: 1,
-        pageSize: 10,
-        total: 0,
-      });
+      setCurrent(1);
+      setPageSize(10);
+      setTotal(0);
     },
     loadData: () => {
       fetchWords();
@@ -136,39 +132,40 @@ const WordbookPage = forwardRef((props, ref) => {
   const handleSearch = (value) => {
     setSearchText(value);
     // 重置到第一页
-    setPagination({
-      ...pagination,
-      current: 1,
-    });
+    setCurrent(1);
   };
 
-  const fetchWords = async () => {
+  const fetchWords = useCallback(async () => {
     if (!getToken()) {
       return;
     }
 
     setLoading(true);
     try {
-      // 添加搜索参数
-      const url = `${API_BASE_URL}/words?page=${pagination.current}&page_size=${pagination.pageSize}${
+      const url = `${API_BASE_URL}/words?page=${current}&page_size=${pageSize}${
         searchText ? `&keyword=${encodeURIComponent(searchText.trim())}` : ''
       }`;
       
       const response = await request(url);
 
       if (response.error_code === 0) {
-        const { words, total, page, page_size, page_count } = response.data;
-        console.log('返回的单词数据:', words);
+        const { words, total: newTotal, page, page_size } = response.data;
         setWords(words.map(word => ({
           id: word.id,
           word: word.word,
           explanations: word.explanations || []
         })));
-        setPagination({
-          current: page,
-          pageSize: page_size,
-          total: total,
-        });
+        
+        // 更新分页信息
+        if (page !== current) {
+          setCurrent(page);
+        }
+        if (page_size !== pageSize) {
+          setPageSize(page_size);
+        }
+        if (newTotal !== total) {
+          setTotal(newTotal);
+        }
       } else {
         message.error(response.error_info || '获取单词列表失败');
       }
@@ -178,10 +175,11 @@ const WordbookPage = forwardRef((props, ref) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [current, pageSize, searchText]);
 
   const handleTableChange = (newPagination) => {
-    setPagination(newPagination);
+    setCurrent(newPagination.current);
+    setPageSize(newPagination.pageSize);
   };
 
   const handleTranslate = async (wordId) => {
@@ -223,7 +221,7 @@ const WordbookPage = forwardRef((props, ref) => {
 
   useEffect(() => {
     fetchWords();
-  }, [pagination.current, pagination.pageSize, searchText]);
+  }, [fetchWords]);
 
   return (
     <div id="wordbook">
@@ -243,12 +241,17 @@ const WordbookPage = forwardRef((props, ref) => {
             dataSource={words}
             rowKey="id"
             pagination={{
-              ...pagination,
+              current,
+              pageSize,
+              total,
               showSizeChanger: true,
               showQuickJumper: true,
               showTotal: (total) => `共 ${total} 个单词`,
             }}
-            onChange={handleTableChange}
+            onChange={({ current: newCurrent, pageSize: newSize }) => {
+              setCurrent(newCurrent);
+              setPageSize(newSize);
+            }}
           />
         </Spin>
       </StyledCard>

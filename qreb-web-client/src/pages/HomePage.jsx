@@ -1,4 +1,4 @@
-import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
+import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback } from 'react';
 import { Card, Input, Button, Space, message, Modal, Spin, Pagination } from 'antd';
 import { CloseCircleOutlined, TranslationOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
@@ -58,22 +58,18 @@ const HomePage = forwardRef((props, ref) => {
   const [content, setContent] = useState('');
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [pagination, setPagination] = useState({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-  });
+  const [current, setCurrent] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [total, setTotal] = useState(0);
 
   // 暴露方法给父组件
   useImperativeHandle(ref, () => ({
     clearData: () => {
       setContent('');
       setRecords([]);
-      setPagination({
-        current: 1,
-        pageSize: 10,
-        total: 0,
-      });
+      setCurrent(1);
+      setPageSize(10);
+      setTotal(0);
     },
     loadData: () => {
       loadRecentRecords();
@@ -81,7 +77,7 @@ const HomePage = forwardRef((props, ref) => {
   }));
 
   // 获取最近记录
-  const loadRecentRecords = async () => {
+  const loadRecentRecords = useCallback(async () => {
     try {
       if (!getToken()) {
         return;
@@ -89,12 +85,11 @@ const HomePage = forwardRef((props, ref) => {
 
       setLoading(true);
       const response = await request(
-        `${API_BASE_URL}/records?page=${pagination.current}&page_size=${pagination.pageSize}`
+        `${API_BASE_URL}/records?page=${current}&page_size=${pageSize}`
       );
 
       if (response.error_code === 0) {
-        const { records, total, page, page_size, page_count } = response.data;
-        // 直接使用返回的记录数据
+        const { records, total: newTotal, page, page_size } = response.data;
         setRecords(records.map(record => ({
           id: record.id,
           content: record.content,
@@ -102,11 +97,17 @@ const HomePage = forwardRef((props, ref) => {
           showTranslation: false,
           translating: false,
         })));
-        setPagination({
-          current: page,
-          pageSize: page_size,
-          total: total,
-        });
+        
+        // 更新分页信息
+        if (page !== current) {
+          setCurrent(page);
+        }
+        if (page_size !== pageSize) {
+          setPageSize(page_size);
+        }
+        if (newTotal !== total) {
+          setTotal(newTotal);
+        }
       } else {
         message.error(response.error_info || '获取记录列表失败');
       }
@@ -116,7 +117,7 @@ const HomePage = forwardRef((props, ref) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [current, pageSize]);
 
   // 处理翻译请求
   const handleTranslate = async (recordId) => {
@@ -174,15 +175,10 @@ const HomePage = forwardRef((props, ref) => {
     );
   };
 
-  // 处理分页变化
-  const handleTableChange = (newPagination) => {
-    setPagination(newPagination);
-  };
-
   // 当分页参数改变时重新加载数据
   useEffect(() => {
     loadRecentRecords();
-  }, [pagination.current, pagination.pageSize]);
+  }, [loadRecentRecords]);
 
   // 添加新记录
   const handleAddRecord = async () => {
@@ -302,19 +298,16 @@ const HomePage = forwardRef((props, ref) => {
               ))}
               <Pagination
                 style={{ marginTop: '16px', textAlign: 'right' }}
-                current={pagination.current}
-                pageSize={pagination.pageSize}
-                total={pagination.total}
+                current={current}
+                pageSize={pageSize}
+                total={total}
                 showSizeChanger
                 showQuickJumper
                 showTotal={(total) => `共 ${total} 条记录`}
-                onChange={(page, pageSize) => 
-                  setPagination({
-                    current: page,
-                    pageSize: pageSize,
-                    total: pagination.total,
-                  })
-                }
+                onChange={(page, size) => {
+                  setCurrent(page);
+                  setPageSize(size);
+                }}
               />
             </>
           )}
