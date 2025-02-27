@@ -25,7 +25,6 @@ type Service interface {
 }
 
 const (
-	SupplierMock    = "mock"
 	SupplierVolcano = "volcano"
 )
 
@@ -37,8 +36,6 @@ func Init(supplier string) (err error) {
 		return nil
 	}
 	switch supplier {
-	case SupplierMock:
-		service = &MockService{}
 	case SupplierVolcano:
 		service = &VolcanoService{}
 	default:
