@@ -1,7 +1,7 @@
 import { getToken, clearAuth } from './auth';
 import { message } from 'antd';
 
-export const API_BASE_URL = 'http://47.109.95.59:10089/api';
+export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL;
 
 export const request = async (url, options = {}) => {
   const token = getToken();
