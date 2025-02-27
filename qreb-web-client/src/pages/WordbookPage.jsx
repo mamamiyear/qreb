@@ -1,5 +1,5 @@
 import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback } from 'react';
-import { Card, Table, Typography, Spin, message, Input, Space } from 'antd';
+import { Card, Table, Typography, Spin, message, Input, Space, Pagination } from 'antd';
 import { SearchOutlined, TranslationOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import {API_BASE_URL, request} from '../utils/request';
@@ -55,6 +55,43 @@ const TranslationItem = styled.div`
     background: #f0f0f0;
     border-radius: 2px;
     color: #666;
+  }
+`;
+
+// 添加新的样式组件
+const MobileWordItem = styled.div`
+  display: none;
+  
+  @media (max-width: 768px) {
+    display: block;
+    padding: 12px;
+    border-bottom: 1px solid #f0f0f0;
+    
+    .word-header {
+      display: flex;
+      align-items: center;
+      margin-bottom: 8px;
+      
+      .word-text {
+        font-size: 16px;
+        font-weight: 500;
+        margin-right: 8px;
+      }
+    }
+  }
+`;
+
+const DesktopTable = styled(Table)`
+  @media (max-width: 768px) {
+    display: none;
+  }
+`;
+
+const MobileWordList = styled.div`
+  display: none;
+  
+  @media (max-width: 768px) {
+    display: block;
   }
 `;
 
@@ -175,12 +212,7 @@ const WordbookPage = forwardRef((props, ref) => {
     } finally {
       setLoading(false);
     }
-  }, [current, pageSize, searchText]);
-
-  const handleTableChange = (newPagination) => {
-    setCurrent(newPagination.current);
-    setPageSize(newPagination.pageSize);
-  };
+  }, [current, pageSize, total, searchText]);
 
   const handleTranslate = async (wordId) => {
     try {
@@ -223,6 +255,40 @@ const WordbookPage = forwardRef((props, ref) => {
     fetchWords();
   }, [fetchWords]);
 
+  // 渲染移动端单词项
+  const renderMobileWordItem = (word) => (
+    <MobileWordItem key={word.id}>
+      <div className="word-header">
+        <span className="word-text">{word.word}</span>
+        <TranslationIcon 
+          spin={translatingWords.has(word.id)}
+          className={wordTranslations[word.id] ? 'active' : ''}
+          onClick={() => handleTranslate(word.id)}
+        />
+      </div>
+      <ExplanationList>
+        {(word.explanations || []).map((exp, index) => (
+          <li key={index}>
+            <Text type="secondary" style={{ marginRight: 8 }}>
+              [{exp.class}]
+            </Text>
+            <Text>{exp.explanation}</Text>
+            {wordTranslations[word.id] && wordTranslations[word.id][index]?.translations && (
+              <TranslationWrapper>
+                {wordTranslations[word.id][index].translations.map((trans, tIndex) => (
+                  <TranslationItem key={tIndex}>
+                    <span className="language-tag">{trans.language}</span>
+                    {trans.content}
+                  </TranslationItem>
+                ))}
+              </TranslationWrapper>
+            )}
+          </li>
+        ))}
+      </ExplanationList>
+    </MobileWordItem>
+  );
+
   return (
     <div id="wordbook">
       <StyledCard title="单词本">
@@ -236,7 +302,8 @@ const WordbookPage = forwardRef((props, ref) => {
           />
         </SearchWrapper>
         <Spin spinning={loading}>
-          <Table
+          {/* 桌面端表格 */}
+          <DesktopTable
             columns={columns}
             dataSource={words}
             rowKey="id"
@@ -253,6 +320,24 @@ const WordbookPage = forwardRef((props, ref) => {
               setPageSize(newSize);
             }}
           />
+          
+          {/* 移动端列表 */}
+          <MobileWordList>
+            {words.map(renderMobileWordItem)}
+            <Pagination
+              style={{ marginTop: '16px', textAlign: 'center' }}
+              current={current}
+              pageSize={pageSize}
+              total={total}
+              showSizeChanger
+              showQuickJumper={false}
+              size="small"
+              onChange={(page, size) => {
+                setCurrent(page);
+                setPageSize(size);
+              }}
+            />
+          </MobileWordList>
         </Spin>
       </StyledCard>
     </div>
