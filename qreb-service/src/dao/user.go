@@ -9,12 +9,12 @@ type User struct {
 	Username string `gorm:"size:50;uniqueIndex"`
 	Password string `gorm:"size:100"`
 	Email    string `gorm:"size:100;uniqueIndex"`
-	Status   int    `gorm:"default:1"` // 1:正常 0:禁用
+	Status   int    `gorm:"default:0"` // 1:正常 0:禁用
 }
 
 const (
-	UserStatusNormal   = 1
 	UserStatusDisabled = 0
+	UserStatusNormal   = 1
 )
 
 func (u *User) SetPassword(password string) error {

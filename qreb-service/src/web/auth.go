@@ -1,12 +1,13 @@
 package web
 
 import (
-	"code.mamaiyear.site/qreb/src/dao"
-	"code.mamaiyear.site/qreb/src/utils"
 	"fmt"
-	"github.com/gin-gonic/gin"
 	"net/http"
 	"strings"
+
+	"code.mamaiyear.site/qreb/src/dao"
+	"code.mamaiyear.site/qreb/src/utils"
+	"github.com/gin-gonic/gin"
 )
 
 const UserIDKey = "userID"
@@ -63,7 +64,7 @@ func (my *Service) ApiUserRegister(ctx *gin.Context) {
 	user := dao.User{
 		Username: req.Username,
 		Email:    req.Email,
-		Status:   dao.UserStatusNormal,
+		Status:   dao.UserStatusDisabled,
 	}
 
 	if err := user.SetPassword(req.Password); err != nil {
