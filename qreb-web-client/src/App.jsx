@@ -17,7 +17,7 @@ import WordbookPage from './pages/WordbookPage';
 import LoginModal from './components/LoginModal';
 import RegisterModal from './components/RegisterModal';
 import { getToken, getUser, clearAuth, setToken, setUser } from './utils/auth';
-import { BrowserRouter as Router, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { HashRouter as Router, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {API_BASE_URL} from "./utils/request";
 
 const { Header, Sider, Content } = Layout;
