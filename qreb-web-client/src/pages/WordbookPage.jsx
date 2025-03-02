@@ -1,15 +1,12 @@
 import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback } from 'react';
-import { Card, Table, Typography, Spin, message, Input, Space, Pagination } from 'antd';
+import { Table, Typography, Spin, message, Input, Space, Pagination } from 'antd';
 import { SearchOutlined, TranslationOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import {API_BASE_URL, request} from '../utils/request';
 import { getToken } from '../utils/auth';
+import { StyledCard } from '../styles/commonStyles';
 
 const { Text } = Typography;
-
-const StyledCard = styled(Card)`
-  margin-bottom: 20px;
-`;
 
 const ExplanationList = styled.ul`
   margin: 0;
@@ -18,6 +15,14 @@ const ExplanationList = styled.ul`
 
 const SearchWrapper = styled.div`
   margin-bottom: 16px;
+  
+  @media (max-width: 768px) {
+    margin-bottom: 12px;
+    
+    .ant-input-affix-wrapper {
+      padding: 4px 8px;
+    }
+  }
 `;
 
 const TranslationIcon = styled(TranslationOutlined)`
@@ -64,17 +69,16 @@ const MobileWordItem = styled.div`
   
   @media (max-width: 768px) {
     display: block;
-    padding: 12px;
+    padding: 8px;
     border-bottom: 1px solid #f0f0f0;
     
     .word-header {
       display: flex;
       align-items: center;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
       
       .word-text {
-        font-size: 16px;
-        font-weight: 500;
+        font-size: 15px;
         margin-right: 8px;
       }
     }

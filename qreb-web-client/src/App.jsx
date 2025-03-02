@@ -128,6 +128,11 @@ const UserArea = styled.div`
 const MobileContentWrapper = styled.div`
   @media (max-width: 768px) {
     margin-top: 64px;
+    
+    .ant-layout-content {
+      margin: 8px !important;
+      padding: 12px !important;
+    }
   }
 `;
 

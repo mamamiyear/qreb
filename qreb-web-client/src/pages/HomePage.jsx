@@ -1,13 +1,10 @@
 import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback } from 'react';
-import { Card, Input, Button, Space, message, Modal, Spin, Pagination } from 'antd';
+import { Input, Button, Space, message, Modal, Spin, Pagination } from 'antd';
 import { CloseCircleOutlined, TranslationOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import {API_BASE_URL, request} from '../utils/request';
 import { getToken } from '../utils/auth';
-
-const StyledCard = styled(Card)`
-  margin-bottom: 20px;
-`;
+import { StyledCard } from '../styles/commonStyles';
 
 const RecordItem = styled.div`
   padding: 12px;
@@ -16,10 +13,20 @@ const RecordItem = styled.div`
   margin-bottom: 8px;
   position: relative;
 
+  @media (max-width: 768px) {
+    padding: 8px;
+    margin-bottom: 6px;
+  }
+
   .record-content {
     font-size: 14px;
     margin-bottom: 4px;
     padding-right: 48px;
+
+    @media (max-width: 768px) {
+      font-size: 13px;
+      padding-right: 40px;
+    }
   }
 
   .record-translation {
