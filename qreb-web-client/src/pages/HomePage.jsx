@@ -124,7 +124,7 @@ const HomePage = forwardRef((props, ref) => {
     } finally {
       setLoading(false);
     }
-  }, [current, pageSize]);
+  }, [current, pageSize, total]);
 
   // 处理翻译请求
   const handleTranslate = async (recordId) => {
