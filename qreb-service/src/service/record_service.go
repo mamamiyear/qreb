@@ -1,10 +1,11 @@
 package service
 
 import (
+	"errors"
+
 	"code.mamaiyear.site/qreb/src/ai"
 	"code.mamaiyear.site/qreb/src/common"
 	"code.mamaiyear.site/qreb/src/dao"
-	"errors"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -121,19 +122,28 @@ func (my *RecordStatusService) separateRecord(record *dao.Record) (err error) {
 				w.Content = word
 				w.Status = dao.WordStatusNew
 				w.UserId = record.UserId
-				w.RelatedRecords = make([]uint, 0)
+				// w.RelatedRecords = make([]uint, 0)
 			} else {
 				return err
 			}
 		}
-		w.RelatedRecords = append(w.RelatedRecords, record.ID)
-		//w.RelatedRecords = gslice.Uniq(w.RelatedRecords)
+		// w.RelatedRecords = append(w.RelatedRecords, record.ID)
+		// w.RelatedRecords = gslice.Uniq(w.RelatedRecords)
 		err = w.Save()
 		if err != nil {
 			log.Errorf("save word(%s) failed", w.Content)
 			continue
 		}
 		wordIDs = append(wordIDs, w.ID)
+		relation := dao.WordRecordRelation{
+			WordId:   w.ID,
+			RecordId: record.ID,
+		}
+		err = relation.Save()
+		if err != nil {
+			log.Errorf("save word record relation failed: %s", err.Error())
+			continue
+		}
 	}
 	GetWordProcessService().PushWords(wordIDs)
 	return nil

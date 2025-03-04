@@ -179,6 +179,7 @@ func InitDatabase() error {
 		&Word{},
 		&WordExplanation{},
 		&WordTranslation{},
+		&WordRecordRelation{},
 	)
 	if err != nil {
 		log.Errorf("auto migrate tables failed: %s", err.Error())

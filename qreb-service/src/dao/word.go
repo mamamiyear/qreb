@@ -1,10 +1,9 @@
 package dao
 
 import (
-	"code.mamaiyear.site/qreb/src/common"
-	"encoding/json"
-	"gorm.io/gorm"
 	"strings"
+
+	"code.mamaiyear.site/qreb/src/common"
 )
 
 type WordClass string
@@ -69,10 +68,7 @@ type Word struct {
 
 	Content string     `gorm:"column:content;index"`
 	Status  WordStatus `gorm:"column:status"`
-	UserId  uint       `json:"user_id;index"`
-
-	RelatedRecordsStr string `gorm:"column:related_records;type:text"`
-	RelatedRecords    []uint `gorm:"-"`
+	UserId  uint       `gorm:"user_id;index"`
 }
 
 type WordExplanation struct {
@@ -89,42 +85,8 @@ type WordTranslation struct {
 	Content           string          `gorm:"column:content;type:longtext"`
 }
 
-func (my *Word) BeforeCreate(tx *gorm.DB) (err error) {
-	return my.Serialize()
-}
-
-func (my *Word) BeforeUpdate(tx *gorm.DB) (err error) {
-	return my.Serialize()
-}
-
-func (my *Word) BeforeSave(tx *gorm.DB) (err error) {
-	return my.Serialize()
-}
-
-func (my *Word) AfterFind(tx *gorm.DB) (err error) {
-	return my.Deserialize()
-}
-
-func (my *Word) Serialize() (err error) {
-	var buf []byte
-	if my.RelatedRecords == nil {
-		my.RelatedRecords = make([]uint, 0)
-	}
-	buf, err = json.Marshal(my.RelatedRecords)
-	if err != nil {
-		return err
-	}
-	my.RelatedRecordsStr = string(buf)
-	return
-}
-
-func (my *Word) Deserialize() (err error) {
-	my.RelatedRecords = make([]uint, 0)
-	if len(my.RelatedRecordsStr) != 0 {
-		err = json.Unmarshal([]byte(my.RelatedRecordsStr), &my.RelatedRecords)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+type WordRecordRelation struct {
+	Dao[WordRecordRelation]
+	WordId   uint `gorm:"column:word_id;uniqueIndex:word_record_id"`
+	RecordId uint `gorm:"column:record_id;uniqueIndex:word_record_id"`
 }
