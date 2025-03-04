@@ -190,7 +190,9 @@ func InitDatabase() error {
 }
 
 func (my *Dao[T]) innerLoad() {
+	_ = my.Save()
 	_ = my.Load()
+	_ = my.Erase()
 }
 
 func (my *Dao[T]) Save() (err error) {
@@ -213,5 +215,17 @@ func (my *Dao[T]) Load() (err error) {
 	realPointer := (*T)(unsafe.Pointer(my))
 	log.Tracef("convert successfully, type: %s", reflect.TypeOf(realPointer))
 	err = db.First(realPointer).Error
+	return err
+}
+
+func (my *Dao[T]) Erase() (err error) {
+	if my.ID == 0 {
+		log.Warn("try to delete a dao but id is 0")
+		err = fmt.Errorf("delete a dao must specific its ID")
+		return err
+	}
+	realPointer := (*T)(unsafe.Pointer(my))
+	log.Tracef("convert successfully, type: %s", reflect.TypeOf(realPointer))
+	err = db.Delete(realPointer).Error
 	return err
 }

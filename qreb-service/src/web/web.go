@@ -318,6 +318,8 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 		}
 		records := make([]dao.Record, 0)
 		translations := make([]dao.RecordTranslation, 0)
+		relations := make([]dao.WordRecordRelation, 0)
+		needCheckNoRelationWords := make([]uint, 0)
 		for _, index := range req.IDs {
 			record := dao.Record{}
 			record.ID = index
@@ -332,6 +334,11 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 			}
 			txErr = tx.Model(&dao.RecordTranslation{}).
 				Find(&translations, "record_id in ?", req.IDs).Error
+			if txErr != nil {
+				return txErr
+			}
+			txErr = tx.Model(&dao.WordRecordRelation{}).
+				Find(&relations, "record_id in ?", req.IDs).Error
 			if txErr != nil {
 				return txErr
 			}
@@ -352,6 +359,9 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 				log.Errorf("there are some records (%v) are not found", notFoundIds)
 				return fmt.Errorf("%v %w", notFoundIds, gorm.ErrRecordNotFound)
 			}
+			for _, relation := range relations {
+				needCheckNoRelationWords = append(needCheckNoRelationWords, relation.WordId)
+			}
 			if len(records) > 0 {
 				txErr = tx.Delete(&records).Error
 				if txErr != nil {
@@ -364,12 +374,22 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 					return txErr
 				}
 			}
+			if len(relations) > 0 {
+				txErr = tx.Delete(&relations).Error
+				if txErr != nil {
+					return txErr
+				}
+			}
+
 			return nil
 		})
 		if err != nil {
 			log.Errorf("delete failed: %s", err.Error())
 			ctx.JSON(http.StatusBadRequest, ErrRsp(fmt.Errorf("delete failed: %w", err)))
 			return
+		}
+		if len(needCheckNoRelationWords) > 0 {
+			service.GetWordProcessService().PushCheckNoRelationWords(needCheckNoRelationWords)
 		}
 		ctx.JSON(http.StatusOK, OkRsp("delete records successfully"))
 		return

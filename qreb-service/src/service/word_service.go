@@ -10,26 +10,35 @@ import (
 )
 
 type WordService struct {
-	queue chan []uint
+	queue                chan []uint
+	checkNoRelationQueue chan []uint
 }
 
 var wordService *WordService
 
 func InitWordProcessService() {
-	wordService = &WordService{queue: make(chan []uint, 4096)}
-	words := make([]*dao.Word, 0)
-	log.Info("record process service init successfully")
-	go wordService.pollWord()
-	dao.GetDb().Model(&dao.Word{}).Where("status<>?", dao.WordStatusDone).Find(&words)
-	wordIDs := make([]uint, 0)
-	for _, word := range words {
-		wordIDs = append(wordIDs, word.ID)
-		if len(wordIDs) >= 10 {
-			wordService.queue <- wordIDs
-			wordIDs = make([]uint, 0)
-		}
+	wordService = &WordService{
+		queue:                make(chan []uint, 4096),
+		checkNoRelationQueue: make(chan []uint, 4096),
 	}
-	wordService.queue <- wordIDs
+	log.Info("record process service init successfully")
+
+	go wordService.pollWord()
+	go wordService.deleteNoRelationWords()
+
+	checkWordsIDs := make([]uint, 0)
+	dao.GetDb().Model(&dao.Word{}).Select("id").
+		Find(&checkWordsIDs, "id NOT IN (?)", dao.GetDb().Table("word_record_relations").Select("word_id"))
+	if len(checkWordsIDs) > 0 {
+		wordService.PushCheckNoRelationWords(checkWordsIDs)
+	}
+
+	wordIDs := make([]uint, 0)
+	dao.GetDb().Model(&dao.Word{}).Select("id").Find(&wordIDs, "status<>?", dao.WordStatusDone)
+	if len(wordIDs) > 0 {
+		wordService.queue <- wordIDs
+	}
+
 	log.Info("record process background task init successfully")
 }
 
@@ -39,6 +48,10 @@ func GetWordProcessService() *WordService {
 
 func (my *WordService) PushWords(words []uint) {
 	my.queue <- words
+}
+
+func (my *WordService) PushCheckNoRelationWords(words []uint) {
+	my.checkNoRelationQueue <- words
 }
 
 func (my *WordService) pollWord() {
@@ -153,4 +166,36 @@ func (my *WordService) batchExplainWords(words []*dao.Word) (result map[uint]err
 		}
 	}
 	return
+}
+
+func (my *WordService) deleteNoRelationWords() {
+	var err error
+	for wordIDs := range my.checkNoRelationQueue {
+		failedWords := make([]uint, 0)
+		for _, wordID := range wordIDs {
+			// 检查 relation 表里还有没有这个单词的关联记录，如果没有删除它
+			var count int64
+			result := dao.GetDb().Model(&dao.WordRecordRelation{}).Where("word_id = ?", wordID).Count(&count)
+			if result.Error != nil {
+				log.Errorf("failed to query word record relation count, ID: %d, error: %v", wordID, result.Error)
+				failedWords = append(failedWords, wordID)
+				continue
+			}
+			if count == 0 {
+				var word dao.Word
+				word.ID = wordID
+				err = word.Erase()
+				if err != nil {
+					log.Errorf("failed to delete word(%d), error: %v", wordID, err)
+					failedWords = append(failedWords, wordID)
+					continue
+				}
+			}
+		}
+		if len(failedWords) > 0 {
+			go func(ids []uint) {
+				my.checkNoRelationQueue <- ids
+			}(failedWords)
+		}
+	}
 }
