@@ -115,6 +115,7 @@ func (my *RecordStatusService) separateRecord(record *dao.Record) (err error) {
 	wordIDs := make([]uint, 0)
 	for _, word := range results {
 		log.Tracef("get a word(%s)", word)
+		isExisted := true
 		w := dao.Word{}
 		err = dao.GetDb().Model(&dao.Word{}).First(&w, "content = ? AND user_id = ?", word, record.UserID).Error
 		if err != nil {
@@ -122,19 +123,19 @@ func (my *RecordStatusService) separateRecord(record *dao.Record) (err error) {
 				w.Content = word
 				w.Status = dao.WordStatusNew
 				w.UserID = record.UserID
-				// w.RelatedRecords = make([]uint, 0)
+				isExisted = false
 			} else {
 				return err
 			}
 		}
-		// w.RelatedRecords = append(w.RelatedRecords, record.ID)
-		// w.RelatedRecords = gslice.Uniq(w.RelatedRecords)
 		err = w.Save()
 		if err != nil {
 			log.Errorf("save word(%s) failed", w.Content)
 			continue
 		}
-		wordIDs = append(wordIDs, w.ID)
+		if !isExisted {
+			wordIDs = append(wordIDs, w.ID)
+		}
 		relation := dao.WordRecordRelation{
 			WordID:   w.ID,
 			RecordID: record.ID,
