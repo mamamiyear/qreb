@@ -127,9 +127,9 @@ func (my *WordService) batchExplainWords(words []*dao.Word) (result map[uint]err
 			translations := make([]*dao.WordTranslation, 0)
 			for _, exp := range exps {
 				var wordExp = dao.WordExplanation{
-					WordId:      word.ID,
-					Class:       dao.GetWordShortClass(exp.Class),
-					Explanation: exp.Explanation,
+					WordID:  word.ID,
+					Class:   dao.GetWordShortClass(exp.Class),
+					Content: exp.Explanation,
 				}
 				err = tx.Create(&wordExp).Error
 				if err != nil {
@@ -139,7 +139,7 @@ func (my *WordService) batchExplainWords(words []*dao.Word) (result map[uint]err
 				log.Tracef("save explanation(%d) for word(%d:%s) successfully", wordExp.ID, word.ID, word.Content)
 				for _, trans := range exp.Translations {
 					var wordTrans = dao.WordTranslation{
-						WordExplanationId: wordExp.ID,
+						WordExplanationID: wordExp.ID,
 						Language:          trans.Language,
 						Content:           trans.Content,
 					}

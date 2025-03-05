@@ -15,7 +15,7 @@ const (
 type Record struct {
 	Dao[Record]
 	Content string       `gorm:"column:content;type:longtext"`
-	UserId  uint         `gorm:"column:user_id;index"`
+	UserID  uint         `gorm:"column:user_id;index"`
 	Status  RecordStatus `gorm:"column:status"`
 }
 

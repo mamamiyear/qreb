@@ -13,7 +13,7 @@ func TestCreateRecord(t *testing.T) {
 		t.Fatal(err.Error())
 	}
 	record.Content = "This is a sentence for test"
-	record.UserId = 1
+	record.UserID = 1
 	record.Status = RecordStatusNew
 	err = record.Save()
 	if err != nil {
@@ -30,7 +30,7 @@ func TestUpdateRecord(t *testing.T) {
 	}
 	record.ID = 1
 	record.Content = "This is a sentence for test update"
-	record.UserId = 1
+	record.UserID = 1
 	record.Status = RecordStatusNew
 	err = record.Save()
 	if err != nil {

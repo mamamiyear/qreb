@@ -116,12 +116,12 @@ func (my *RecordStatusService) separateRecord(record *dao.Record) (err error) {
 	for _, word := range results {
 		log.Tracef("get a word(%s)", word)
 		w := dao.Word{}
-		err = dao.GetDb().Model(&dao.Word{}).First(&w, "content = ? AND user_id = ?", word, record.UserId).Error
+		err = dao.GetDb().Model(&dao.Word{}).First(&w, "content = ? AND user_id = ?", word, record.UserID).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				w.Content = word
 				w.Status = dao.WordStatusNew
-				w.UserId = record.UserId
+				w.UserID = record.UserID
 				// w.RelatedRecords = make([]uint, 0)
 			} else {
 				return err
@@ -136,8 +136,8 @@ func (my *RecordStatusService) separateRecord(record *dao.Record) (err error) {
 		}
 		wordIDs = append(wordIDs, w.ID)
 		relation := dao.WordRecordRelation{
-			WordId:   w.ID,
-			RecordId: record.ID,
+			WordID:   w.ID,
+			RecordID: record.ID,
 		}
 		err = relation.Save()
 		if err != nil {

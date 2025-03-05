@@ -1,11 +1,12 @@
 package web
 
 import (
-	"code.mamaiyear.site/qreb/src/utils"
 	"errors"
 	"fmt"
 	"net/http"
 	"time"
+
+	"code.mamaiyear.site/qreb/src/utils"
 
 	"code.mamaiyear.site/qreb/src/common"
 	"code.mamaiyear.site/qreb/src/service"
@@ -281,7 +282,7 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 		log.Debugf("receive post content: '%s'", req.Content)
 		record := dao.Record{
 			Content: req.Content,
-			UserId:  user,
+			UserID:  user,
 			Status:  dao.RecordStatusNew,
 		}
 		err = record.Save()
@@ -360,7 +361,7 @@ func (my *Service) ApiRecords(ctx *gin.Context) {
 				return fmt.Errorf("%v %w", notFoundIds, gorm.ErrRecordNotFound)
 			}
 			for _, relation := range relations {
-				needCheckNoRelationWords = append(needCheckNoRelationWords, relation.WordId)
+				needCheckNoRelationWords = append(needCheckNoRelationWords, relation.WordID)
 			}
 			if len(records) > 0 {
 				txErr = tx.Delete(&records).Error
@@ -480,9 +481,10 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 			Translations []*WordTranslation `json:"translations,omitempty"`
 		}
 		type WordRsp struct {
-			ID           uint       `json:"id"`
-			Word         string     `json:"word"`
-			Explanations []*WordExp `json:"explanations"`
+			ID              uint       `json:"id"`
+			Word            string     `json:"word"`
+			Explanations    []*WordExp `json:"explanations"`
+			RelationRecords []uint     `json:"relation_records"`
 		}
 		var req GetReq
 		err = ctx.ShouldBindUri(&req)
@@ -547,7 +549,6 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 			}
 
 			err = query.Find(&results, "user_id = ?", user).Error
-
 			if err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
 					ctx.JSON(http.StatusNotFound, ErrRsp(err))
@@ -556,25 +557,61 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 				ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
 				return
 			}
+
+			// 批量获取所有单词的ID用于后续查询
+			wordIDs := make([]uint, 0, len(results))
 			for _, result := range results {
-				exps := make([]*dao.WordExplanation, 0)
-				err = dao.GetDb().Model(&dao.WordExplanation{}).Where("word_id = ?", result.ID).Find(&exps).Error
-				if err != nil {
-					ctx.JSON(http.StatusInternalServerError, ErrRsp(err))
-					return
-				}
-				explanations := make([]*WordExp, 0)
+				wordIDs = append(wordIDs, result.ID)
+			}
+			// 批量查询所有WordExplanation (单次查询)
+			var allExplanations []*dao.WordExplanation
+			if err := dao.GetDb().Model(&dao.WordExplanation{}).
+				Where("word_id IN ?", wordIDs).
+				Find(&allExplanations).Error; err != nil {
+				log.Errorf("query all word explanations failed: %s", err.Error())
+			}
+			// 按word_id分组存储解释
+			explanationMap := make(map[uint][]*dao.WordExplanation)
+			for _, exp := range allExplanations {
+				explanationMap[exp.WordID] = append(explanationMap[exp.WordID], exp)
+			}
+			// 批量查询所有WordRecordRelation (单次查询)
+			var allRelations []*dao.WordRecordRelation
+			if err := dao.GetDb().Model(&dao.WordRecordRelation{}).
+				Select("word_id", "record_id").
+				Where("word_id IN ?", wordIDs).
+				Find(&allRelations).Error; err != nil {
+				log.Errorf("query all word relations failed: %s", err.Error())
+			}
+			// 按word_id分组存储关联记录
+			relationMap := make(map[uint][]uint)
+			for _, rel := range allRelations {
+				relationMap[rel.WordID] = append(relationMap[rel.WordID], rel.RecordID)
+			}
+			// 构建响应结构
+			for _, result := range results {
+				// 从map中获取对应的解释
+				exps := explanationMap[result.ID]
+				explanations := make([]*WordExp, 0, len(exps))
 				for _, exp := range exps {
 					explanations = append(explanations, &WordExp{
 						Class:        string(exp.Class),
-						Explanation:  exp.Explanation,
-						Translations: nil,
+						Explanation:  exp.Content,
+						Translations: nil, // 保持原有结构
 					})
 				}
+
+				// 从map中获取关联记录
+				records := relationMap[result.ID]
+				if records == nil {
+					records = make([]uint, 0) // 保持切片不为nil
+				}
+
 				rsp.Words = append(rsp.Words, &WordRsp{
-					ID:           result.ID,
-					Word:         result.Content,
-					Explanations: explanations,
+					ID:              result.ID,
+					Word:            result.Content,
+					Explanations:    explanations,
+					RelationRecords: records,
 				})
 			}
 			ctx.JSON(http.StatusOK, OkRsp(&rsp))
@@ -600,7 +637,7 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 			for _, exp := range exps {
 				wordExp := WordExp{
 					Class:        string(exp.Class),
-					Explanation:  exp.Explanation,
+					Explanation:  exp.Content,
 					Translations: nil,
 				}
 				translations := make([]*dao.WordTranslation, 0)
@@ -620,10 +657,19 @@ func (my *Service) ApiWords(ctx *gin.Context) {
 				}
 				explanations = append(explanations, &wordExp)
 			}
+			records := make([]uint, 0)
+			err = dao.GetDb().Model(&dao.WordRecordRelation{}).
+				Select("record_id").
+				Where("word_id = ?", word.ID).
+				Find(&records).Error
+			if err != nil {
+				log.Errorf("get relation records of word(%d) failed: %s", word.ID, err.Error())
+			}
 			var rsp = WordRsp{
-				ID:           word.ID,
-				Word:         word.Content,
-				Explanations: explanations,
+				ID:              word.ID,
+				Word:            word.Content,
+				Explanations:    explanations,
+				RelationRecords: records,
 			}
 			ctx.JSON(http.StatusOK, OkRsp(&rsp))
 			return

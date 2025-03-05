@@ -68,25 +68,25 @@ type Word struct {
 
 	Content string     `gorm:"column:content;index"`
 	Status  WordStatus `gorm:"column:status"`
-	UserId  uint       `gorm:"user_id;index"`
+	UserID  uint       `gorm:"user_id;index"`
 }
 
 type WordExplanation struct {
 	Dao[Word]
-	WordId      uint      `gorm:"column:word_id"`
-	Class       WordClass `gorm:"column:class"`
-	Explanation string    `gorm:"column:explanation"`
+	WordID  uint      `gorm:"column:word_id"`
+	Class   WordClass `gorm:"column:class"`
+	Content string    `gorm:"column:content"`
 }
 
 type WordTranslation struct {
 	Dao[Word]
-	WordExplanationId uint            `gorm:"column:word_explanation_id"`
+	WordExplanationID uint            `gorm:"column:word_explanation_id"`
 	Language          common.Language `gorm:"column:language"`
 	Content           string          `gorm:"column:content;type:longtext"`
 }
 
 type WordRecordRelation struct {
 	Dao[WordRecordRelation]
-	WordId   uint `gorm:"column:word_id;uniqueIndex:word_record_id"`
-	RecordId uint `gorm:"column:record_id;uniqueIndex:word_record_id"`
+	WordID   uint `gorm:"column:word_id;uniqueIndex:word_record_id"`
+	RecordID uint `gorm:"column:record_id;uniqueIndex:word_record_id"`
 }
