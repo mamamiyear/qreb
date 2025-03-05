@@ -1,6 +1,6 @@
 import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback } from 'react';
 import { Table, Typography, Spin, message, Input, Space, Pagination } from 'antd';
-import { SearchOutlined, TranslationOutlined } from '@ant-design/icons';
+import { SearchOutlined, TranslationOutlined, LinkOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import {API_BASE_URL, request} from '../utils/request';
 import { getToken } from '../utils/auth';
@@ -63,7 +63,7 @@ const TranslationItem = styled.div`
   }
 `;
 
-// 添加新的样式组件
+// 修改 MobileWordItem 组件的样式
 const MobileWordItem = styled.div`
   display: none;
   
@@ -80,6 +80,7 @@ const MobileWordItem = styled.div`
       .word-text {
         font-size: 15px;
         margin-right: 8px;
+        font-weight: 600;  // 添加字体加粗
       }
     }
   }
@@ -99,6 +100,72 @@ const MobileWordList = styled.div`
   }
 `;
 
+const RelatedRecordIcon = styled(LinkOutlined)`
+  margin-left: 8px;
+  color: #999;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover {
+    color: #1890ff;
+    transform: scale(1.1);
+  }
+
+  &.active {
+    color: #1890ff;
+  }
+`;
+
+const RelatedRecordSection = styled.div`
+  margin-top: 12px;
+  padding: 12px;
+  background: #f9fafb;
+  border-radius: 4px;
+
+  .record-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+
+    .navigation {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+
+      .nav-button {
+        cursor: pointer;
+        color: #666;
+        
+        &:hover {
+          color: #1890ff;
+        }
+
+        &.disabled {
+          color: #d9d9d9;
+          cursor: not-allowed;
+        }
+      }
+
+      .record-index {
+        font-size: 12px;
+        color: #666;
+      }
+    }
+  }
+
+  .record-content {
+    font-size: 14px;
+    line-height: 1.6;
+    
+    mark {
+      background-color: #fef08a;
+      padding: 0 2px;
+      border-radius: 2px;
+    }
+  }
+`;
+
 const WordbookPage = forwardRef((props, ref) => {
   const [loading, setLoading] = useState(false);
   const [words, setWords] = useState([]);
@@ -108,6 +175,9 @@ const WordbookPage = forwardRef((props, ref) => {
   const [total, setTotal] = useState(0);
   const [translatingWords, setTranslatingWords] = useState(new Set());
   const [wordTranslations, setWordTranslations] = useState({});
+  const [expandedWordId, setExpandedWordId] = useState(null);
+  const [relatedRecords, setRelatedRecords] = useState({});
+  const [currentRecordIndex, setCurrentRecordIndex] = useState(0);
 
   // 暴露方法给父组件
   useImperativeHandle(ref, () => ({
@@ -128,14 +198,25 @@ const WordbookPage = forwardRef((props, ref) => {
       title: '单词',
       dataIndex: 'word',
       key: 'word',
+      width: 'auto',
+      ellipsis: false,
       render: (text, record) => (
-        <Space>
+        <Space size="small" style={{ 
+          whiteSpace: 'nowrap',
+          minWidth: '150px'
+        }}>
           <Text strong>{text}</Text>
           <TranslationIcon 
             spin={translatingWords.has(record.id)}
             className={wordTranslations[record.id] ? 'active' : ''}
             onClick={() => handleTranslate(record.id)}
           />
+          {record.relationRecords?.length > 0 && (
+            <RelatedRecordIcon
+              className={expandedWordId === record.id ? 'active' : ''}
+              onClick={() => handleToggleRelatedRecords(record.id, text)}
+            />
+          )}
         </Space>
       ),
     },
@@ -165,6 +246,7 @@ const WordbookPage = forwardRef((props, ref) => {
               </li>
             ))}
           </ExplanationList>
+          {expandedWordId === record.id && renderRelatedRecord(record)}
         </div>
       ),
     },
@@ -194,7 +276,8 @@ const WordbookPage = forwardRef((props, ref) => {
         setWords(words.map(word => ({
           id: word.id,
           word: word.word,
-          explanations: word.explanations || []
+          explanations: word.explanations || [],
+          relationRecords: word.relation_records || []
         })));
         
         // 更新分页信息
@@ -255,20 +338,116 @@ const WordbookPage = forwardRef((props, ref) => {
     }
   };
 
-  useEffect(() => {
-    fetchWords();
-  }, [fetchWords]);
+  const handleToggleRelatedRecords = async (wordId, word) => {
+    if (expandedWordId === wordId) {
+      setExpandedWordId(null);
+      setCurrentRecordIndex(0);
+      return;
+    }
 
-  // 渲染移动端单词项
+    setExpandedWordId(wordId);
+    setCurrentRecordIndex(0);
+
+    // 如果还没有获取过该单词的记录，则获取第一条
+    if (!relatedRecords[wordId] || !relatedRecords[wordId][0]) {
+      await fetchRelatedRecord(wordId, word, 0);
+    }
+  };
+
+  const fetchRelatedRecord = async (wordId, word, index) => {
+    try {
+      const recordId = words.find(w => w.id === wordId)?.relationRecords[index];
+      if (!recordId) return;
+
+      // 如果已经缓存了这条记录，就不需要重新获取
+      if (relatedRecords[wordId]?.[index]) return;
+
+      const response = await request(`${API_BASE_URL}/records/${recordId}`);
+      
+      if (response.error_code === 0) {
+        // 高亮单词
+        const content = response.data.content.replace(
+          new RegExp(`(${word})`, 'gi'),
+          '<mark>$1</mark>'
+        );
+
+        setRelatedRecords(prev => ({
+          ...prev,
+          [wordId]: {
+            ...(prev[wordId] || {}),
+            [index]: {
+              id: recordId,
+              content: content
+            }
+          }
+        }));
+      }
+    } catch (error) {
+      console.error('获取关联记录失败:', error);
+      message.error('获取关联记录失败');
+    }
+  };
+
+  const renderRelatedRecord = (word) => {
+    const records = word.relationRecords || [];
+    if (records.length === 0) return null;
+
+    const currentRecord = relatedRecords[word.id]?.[currentRecordIndex];
+    
+    return (
+      <RelatedRecordSection>
+        <div className="record-header">
+          <span>关联记录</span>
+          <div className="navigation">
+            <LeftOutlined 
+              className={`nav-button ${currentRecordIndex === 0 ? 'disabled' : ''}`}
+              onClick={() => {
+                if (currentRecordIndex > 0) {
+                  setCurrentRecordIndex(prev => prev - 1);
+                  fetchRelatedRecord(word.id, word.word, currentRecordIndex - 1);
+                }
+              }}
+            />
+            <span className="record-index">
+              {currentRecordIndex + 1} / {records.length}
+            </span>
+            <RightOutlined 
+              className={`nav-button ${currentRecordIndex === records.length - 1 ? 'disabled' : ''}`}
+              onClick={() => {
+                if (currentRecordIndex < records.length - 1) {
+                  setCurrentRecordIndex(prev => prev + 1);
+                  fetchRelatedRecord(word.id, word.word, currentRecordIndex + 1);
+                }
+              }}
+            />
+          </div>
+        </div>
+        <div 
+          className="record-content"
+          dangerouslySetInnerHTML={{ 
+            __html: currentRecord?.content || '加载中...'
+          }} 
+        />
+      </RelatedRecordSection>
+    );
+  };
+
+  // 修改 renderMobileWordItem 函数中的单词渲染部分
   const renderMobileWordItem = (word) => (
     <MobileWordItem key={word.id}>
       <div className="word-header">
-        <span className="word-text">{word.word}</span>
+        <Text strong className="word-text">{word.word}</Text>  {/* 使用 Text 组件并添加 strong 属性 */}
         <TranslationIcon 
           spin={translatingWords.has(word.id)}
           className={wordTranslations[word.id] ? 'active' : ''}
           onClick={() => handleTranslate(word.id)}
         />
+        {word.relationRecords?.length > 0 && (
+          <RelatedRecordIcon
+            className={expandedWordId === word.id ? 'active' : ''}
+            onClick={() => handleToggleRelatedRecords(word.id, word.word)}
+          />
+        )}
       </div>
       <ExplanationList>
         {(word.explanations || []).map((exp, index) => (
@@ -290,8 +469,28 @@ const WordbookPage = forwardRef((props, ref) => {
           </li>
         ))}
       </ExplanationList>
+      {expandedWordId === word.id && renderRelatedRecord(word)}
     </MobileWordItem>
   );
+
+  useEffect(() => {
+    fetchWords();
+  }, [fetchWords]);
+
+  const StyledDesktopTable = styled(DesktopTable)`
+    .ant-table-cell {
+      vertical-align: top;
+    }
+    
+    .ant-table-column-sort {
+      background: transparent;
+    }
+
+    .ant-table-cell:first-child {
+      white-space: nowrap;
+      max-width: 30%;
+    }
+  `;
 
   return (
     <div id="wordbook">
@@ -307,7 +506,7 @@ const WordbookPage = forwardRef((props, ref) => {
         </SearchWrapper>
         <Spin spinning={loading}>
           {/* 桌面端表格 */}
-          <DesktopTable
+          <StyledDesktopTable
             columns={columns}
             dataSource={words}
             rowKey="id"
