@@ -1,0 +1,124 @@
+<!--pages/wordbook/wordbook.wxml-->
+<view class="container">
+  <view class="wordbook-card">
+    <view class="card-header">
+      <text class="section-title">单词本</text>
+      <text class="word-count" wx:if="{{total > 0}}">共 {{total}} 个单词</text>
+    </view>
+
+    <view class="words-list">
+      <block wx:if="{{loading}}">
+        <view class="loading">
+          <image class="loading-icon" src="../../assets/icons/loading.png" />
+          <text>加载中...</text>
+        </view>
+      </block>
+      <block wx:elif="{{words.length === 0}}">
+        <view class="empty">
+          <image class="empty-icon" src="../../assets/icons/empty.png" />
+          <text>暂无单词</text>
+        </view>
+      </block>
+      <block wx:else>
+        <view 
+          class="word-item {{item.showTranslation || item.showRelations ? 'expanded' : ''}}" 
+          wx:for="{{words}}" 
+          wx:key="id"
+        >
+          <view class="word-header">
+            <text class="word-text">{{item.word}}</text>
+            <view class="word-actions">
+              <view 
+                class="action-btn translate {{item.showTranslation ? 'active' : ''}}"
+                catchtap="handleToggleExplanations"
+                data-id="{{item.id}}"
+              >
+                <image 
+                  class="action-icon"
+                  src="../../assets/icons/translate.png"
+                />
+              </view>
+              <view 
+                wx:if="{{item.relationRecords.length > 0}}"
+                class="action-btn relation {{item.showRelations ? 'active' : ''}}"
+                catchtap="handleToggleRelations"
+                data-id="{{item.id}}"
+              >
+                <image 
+                  class="action-icon"
+                  src="../../assets/icons/link.png"
+                />
+                <text class="relation-count">{{item.relationRecords.length}}</text>
+              </view>
+            </view>
+          </view>
+
+          <!-- 释义列表，始终显示 -->
+          <view class="explanations">
+            <view 
+              class="explanation-item"
+              wx:for="{{item.explanations}}"
+              wx:for-item="explanation"
+              wx:key="*this"
+            >
+              <text class="word-class">{{explanation.class}}</text>
+              <text class="word-explanation">{{explanation.explanation}}</text>
+            </view>
+          </view>
+
+          <!-- 中文翻译 -->
+          <view 
+            class="translation" 
+            wx:if="{{item.showTranslation && item.translation}}"
+          >
+            <text class="translation-text">{{item.translation}}</text>
+          </view>
+
+          <!-- 关联记录 -->
+          <view 
+            class="relation-records"
+            wx:if="{{item.showRelations && item.relationRecords.length > 0}}"
+          >
+            <view class="relation-header">
+              <text>相关记录 ({{item.currentRelationIndex + 1}}/{{item.relationRecords.length}})</text>
+              <view class="relation-actions">
+                <view 
+                  class="nav-btn {{item.currentRelationIndex <= 0 ? 'disabled' : ''}}"
+                  catchtap="handlePrevRelation"
+                  data-id="{{item.id}}"
+                >
+                  <image src="../../assets/icons/prev.png" class="nav-icon" />
+                </view>
+                <view 
+                  class="nav-btn {{item.currentRelationIndex >= item.relationRecords.length - 1 ? 'disabled' : ''}}"
+                  catchtap="handleNextRelation"
+                  data-id="{{item.id}}"
+                >
+                  <image src="../../assets/icons/next.png" class="nav-icon" />
+                </view>
+              </view>
+            </view>
+            <view class="relation-content">
+              <rich-text nodes="{{item.relationRecords[item.currentRelationIndex].highlightedContent}}"></rich-text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 分页控件 -->
+        <view class="pagination" wx:if="{{total > pageSize}}">
+          <button 
+            class="page-btn" 
+            disabled="{{current <= 1}}"
+            bindtap="handlePrevPage"
+          >上一页</button>
+          <text class="page-info">{{current}}/{{totalPages}}</text>
+          <button 
+            class="page-btn" 
+            disabled="{{current >= totalPages}}"
+            bindtap="handleNextPage"
+          >下一页</button>
+        </view>
+      </block>
+    </view>
+  </view>
+</view>

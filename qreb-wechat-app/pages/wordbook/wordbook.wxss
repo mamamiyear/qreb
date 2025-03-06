@@ -1,0 +1,279 @@
+.container {
+  padding: 16px;
+  background: #f5f5f5;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+.wordbook-card {
+  background: #fff;
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.section-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #333;
+}
+
+.word-count {
+  font-size: 14px;
+  color: #666;
+}
+
+.loading, .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 0;
+  color: #999;
+  font-size: 14px;
+}
+
+.loading-icon {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 8px;
+  animation: rotate 1s linear infinite;
+}
+
+@keyframes rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.empty-icon {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 8px;
+  opacity: 0.5;
+}
+
+.word-item {
+  position: relative;
+  padding: 16px;
+  border-bottom: 1px solid #f0f0f0;
+  transition: all 0.3s;
+}
+
+.word-item:last-child {
+  border-bottom: none;
+}
+
+.word-item.expanded {
+  background: #fafafa;
+}
+
+.word-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.word-text {
+  font-size: 16px;
+  font-weight: 500;
+  color: #333;
+}
+
+.word-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.action-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.3s;
+}
+
+.action-btn:active {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.action-icon {
+  width: 20px;
+  height: 20px;
+  opacity: 0.6;
+}
+
+.action-btn.active .action-icon {
+  opacity: 1;
+}
+
+.relation-count {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  background: #1890ff;
+  border-radius: 8px;
+  color: white;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.explanations {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.explanation-item {
+  font-size: 14px;
+  color: #666;
+  line-height: 1.5;
+  margin-bottom: 8px;
+  padding-left: 12px;
+  border-left: 2px solid #e6e6e6;
+}
+
+.word-class {
+  color: #1890ff;
+  margin-right: 8px;
+}
+
+.word-explanation {
+  color: #333;
+}
+
+.explanation-item:last-child {
+  margin-bottom: 0;
+}
+
+.relation-records {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.relation-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: #666;
+}
+
+.relation-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.nav-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: #f5f5f5;
+  transition: all 0.3s;
+}
+
+.nav-btn:active {
+  opacity: 0.8;
+}
+
+.nav-btn.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.nav-icon {
+  width: 16px;
+  height: 16px;
+  opacity: 0.6;
+}
+
+.relation-content {
+  font-size: 14px;
+  color: #333;
+  line-height: 1.6;
+  padding: 12px;
+  border-radius: 4px;
+  background: #f9f9f9;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid #f0f0f0;
+}
+
+.page-btn {
+  min-width: 80px;
+  height: 36px;
+  background: #fff;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  font-size: 14px;
+  color: #333;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.page-btn[disabled] {
+  opacity: 0.5;
+  background: #f5f5f5;
+}
+
+.page-info {
+  font-size: 14px;
+  color: #666;
+}
+
+.translation {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 4px;
+  background: #f5f5f5;
+}
+
+.translation-text {
+  font-size: 14px;
+  color: #666;
+  line-height: 1.5;
+}
+
+.highlight {
+  color: #1890ff;
+  font-weight: 500;
+  padding: 0 2px;
+}
+
+.relation-content {
+  font-size: 14px;
+  color: #333;
+  line-height: 1.6;
+  padding: 12px;
+  border-radius: 4px;
+  background: #f9f9f9;
+} 

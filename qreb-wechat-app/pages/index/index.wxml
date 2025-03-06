@@ -1,0 +1,92 @@
+<view class="container">
+  <view class="add-card">
+    <textarea 
+      class="content-input"
+      placeholder="输入英文内容..."
+      value="{{content}}"
+      bindinput="onContentChange"
+      auto-height
+    />
+    <button class="submit-btn" bindtap="handleAddRecord">
+      <text class="btn-text">保存</text>
+    </button>
+  </view>
+
+  <view class="records-card">
+    <view class="card-header">
+      <text class="section-title">最近记录</text>
+      <text class="record-count" wx:if="{{total > 0}}">共 {{total}} 条</text>
+    </view>
+
+    <view class="records-list">
+      <block wx:if="{{loading}}">
+        <view class="loading">
+          <image class="loading-icon" src="../../assets/icons/loading.png" />
+          <text>加载中...</text>
+        </view>
+      </block>
+      <block wx:elif="{{records.length === 0}}">
+        <view class="empty">
+          <image class="empty-icon" src="../../assets/icons/empty.png" />
+          <text>暂无记录</text>
+        </view>
+      </block>
+      <block wx:else>
+        <view 
+          class="record-item {{item.showTranslation ? 'expanded' : ''}}" 
+          wx:for="{{records}}" 
+          wx:key="id"
+          bindtap="handleRecordTap"
+          data-id="{{item.id}}"
+        >
+          <view class="record-header">
+            <text class="record-content">{{item.content}}</text>
+            <view class="record-actions" catchtap>
+              <view 
+                class="action-btn translate {{item.showTranslation ? 'active' : ''}}"
+                catchtap="handleTranslate"
+                data-id="{{item.id}}"
+              >
+                <image 
+                  class="action-icon"
+                  src="../../assets/icons/translate.png"
+                />
+              </view>
+              <view 
+                class="action-btn delete"
+                catchtap="handleDelete"
+                data-id="{{item.id}}"
+              >
+                <image 
+                  class="action-icon"
+                  src="../../assets/icons/delete.png"
+                />
+              </view>
+            </view>
+          </view>
+          <view 
+            class="record-translation" 
+            wx:if="{{item.showTranslation && item.translation}}"
+          >
+            {{item.translation}}
+          </view>
+        </view>
+
+        <!-- 分页控件 -->
+        <view class="pagination" wx:if="{{total > pageSize}}">
+          <button 
+            class="page-btn" 
+            disabled="{{current <= 1}}"
+            bindtap="handlePrevPage"
+          >上一页</button>
+          <text class="page-info">{{current}}/{{totalPages}}</text>
+          <button 
+            class="page-btn" 
+            disabled="{{current >= totalPages}}"
+            bindtap="handleNextPage"
+          >下一页</button>
+        </view>
+      </block>
+    </view>
+  </view>
+</view> 

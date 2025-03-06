@@ -1,0 +1,68 @@
+<view class="container">
+  <block wx:if="{{user}}">
+    <!-- 已登录状态 -->
+    <view class="user-info">
+      <view class="avatar">
+        <image src="/assets/icons/user-avatar.png" mode="aspectFit"/>
+      </view>
+      <text class="username">{{user.username}}</text>
+      <button class="logout-btn" bindtap="handleLogout">退出登录</button>
+    </view>
+  </block>
+  <block wx:else>
+    <!-- 未登录状态 -->
+    <view class="auth-container">
+      <block wx:if="{{!showRegister}}">
+        <!-- 登录表单 -->
+        <view class="form-container">
+          <input
+            class="input"
+            placeholder="用户名"
+            value="{{loginForm.username}}"
+            data-field="username"
+            bindinput="onLoginInput"
+          />
+          <input
+            class="input"
+            placeholder="密码"
+            password
+            value="{{loginForm.password}}"
+            data-field="password"
+            bindinput="onLoginInput"
+          />
+          <button class="submit-btn" bindtap="handleLogin">登录</button>
+          <button class="link-btn" bindtap="toggleRegister">没有账号？去注册</button>
+        </view>
+      </block>
+      <block wx:else>
+        <!-- 注册表单 -->
+        <view class="form-container">
+          <input
+            class="input"
+            placeholder="用户名"
+            value="{{registerForm.username}}"
+            data-field="username"
+            bindinput="onRegisterInput"
+          />
+          <input
+            class="input"
+            placeholder="密码"
+            password
+            value="{{registerForm.password}}"
+            data-field="password"
+            bindinput="onRegisterInput"
+          />
+          <input
+            class="input"
+            placeholder="邮箱"
+            value="{{registerForm.email}}"
+            data-field="email"
+            bindinput="onRegisterInput"
+          />
+          <button class="submit-btn" bindtap="handleRegister">注册</button>
+          <button class="link-btn" bindtap="toggleRegister">已有账号？去登录</button>
+        </view>
+      </block>
+    </view>
+  </block>
+</view> 
