@@ -39,7 +39,6 @@
                 />
               </view>
               <view 
-                wx:if="{{item.relationRecords.length > 0}}"
                 class="action-btn relation {{item.showRelations ? 'active' : ''}}"
                 catchtap="handleToggleRelations"
                 data-id="{{item.id}}"
@@ -48,7 +47,7 @@
                   class="action-icon"
                   src="../../assets/icons/link.png"
                 />
-                <text class="relation-count">{{item.relationRecords.length}}</text>
+                <text class="relation-count" wx:if="{{item.relation_records.length > 0}}">{{item.relation_records.length}}</text>
               </view>
             </view>
           </view>

@@ -17,6 +17,9 @@ Page({
     user: null
   },
 
+  // 添加记录缓存对象
+  recordsCache: {},
+
   /**
    * 生命周期函数--监听页面加载
    */
@@ -103,59 +106,23 @@ Page({
       });
       
       if (res.error_code === 0) {
-        console.log('Words response:', res.data);
-        
         const totalPages = Math.ceil(res.data.total / this.data.pageSize);
         const words = res.data.words.map(word => ({
           ...word,
           explanations: word.explanations || [],
-          relationRecords: [],  // 先设为空数组，后面再获取详细内容
-          translation: '',  // 添加翻译字段
-          showTranslation: false,  // 控制翻译显示
+          relationRecords: [],  // 初始化为空数组
+          loadedRecordIds: new Set(),  // 记录已加载的关联记录ID
+          translation: '',
+          showTranslation: false,
           showRelations: false,
           currentRelationIndex: 0
         }));
 
-        // 先设置基本数据
         this.setData({
           words,
           total: res.data.total,
           totalPages
         });
-
-        // 获取每个单词的关联记录详情
-        for (const word of words) {
-          if (word.relation_records && word.relation_records.length > 0) {
-            try {
-              const recordPromises = word.relation_records.map(recordId => 
-                request({
-                  url: `/records/${recordId}`,
-                  method: 'GET'
-                })
-              );
-              const recordsRes = await Promise.all(recordPromises);
-              
-              // 更新这个单词的关联记录，并处理高亮
-              const updatedWords = this.data.words.map(w => {
-                if (w.id === word.id) {
-                  return {
-                    ...w,
-                    relationRecords: recordsRes
-                      .filter(res => res.error_code === 0)
-                      .map(res => ({
-                        ...res.data,
-                        highlightedContent: this.highlightWord(res.data.content, word.word)
-                      }))
-                  };
-                }
-                return w;
-              });
-              this.setData({ words: updatedWords });
-            } catch (err) {
-              console.error('获取关联记录失败:', err);
-            }
-          }
-        }
       } else {
         console.error('加载单词失败:', res.error_info);
         wx.showToast({
@@ -237,19 +204,113 @@ Page({
     }
   },
 
-  handleToggleRelations(e) {
-    const { id } = e.currentTarget.dataset;
-    const words = this.data.words.map(w => {
-      if (w.id === id) {
-        return { 
-          ...w, 
-          showRelations: !w.showRelations,
-          showExplanations: false
+  // 获取记录的方法，优先从缓存获取
+  async getRecord(recordId, word) {
+    // 如果缓存中有，直接返回
+    if (this.recordsCache[recordId]) {
+      return {
+        ...this.recordsCache[recordId],
+        highlightedContent: this.highlightWord(this.recordsCache[recordId].content, word)
+      };
+    }
+
+    // 缓存中没有，发起请求
+    try {
+      const res = await request({
+        url: `/records/${recordId}`,
+        method: 'GET'
+      });
+
+      if (res.error_code === 0) {
+        // 保存到缓存
+        this.recordsCache[recordId] = res.data;
+        return {
+          ...res.data,
+          highlightedContent: this.highlightWord(res.data.content, word)
         };
       }
-      return w;
-    });
-    this.setData({ words });
+      return null;
+    } catch (err) {
+      console.error('获取记录失败:', err);
+      return null;
+    }
+  },
+
+  async handleToggleRelations(e) {
+    const { id } = e.currentTarget.dataset;
+    const word = this.data.words.find(w => w.id === id);
+    
+    // 如果是关闭关联记录，直接处理
+    if (word.showRelations) {
+      const words = this.data.words.map(w => {
+        if (w.id === id) {
+          return { 
+            ...w, 
+            showRelations: false,
+            showExplanations: false
+          };
+        }
+        return w;
+      });
+      this.setData({ words });
+      return;
+    }
+
+    // 如果是打开关联记录，且有关联记录
+    if (word.relation_records?.length > 0) {
+      if (!word.loadedRecordIds.has(word.relation_records[0])) {
+        // 获取第一条记录
+        const record = await this.getRecord(word.relation_records[0], word.word);
+        
+        if (record) {
+          const words = this.data.words.map(w => {
+            if (w.id === id) {
+              const loadedRecordIds = new Set(w.loadedRecordIds);
+              loadedRecordIds.add(word.relation_records[0]);
+              
+              const relationRecords = new Array(w.relation_records.length).fill(null);
+              relationRecords[0] = record;
+
+              return {
+                ...w,
+                relationRecords,
+                loadedRecordIds,
+                showRelations: true,
+                showExplanations: false,
+                currentRelationIndex: 0
+              };
+            }
+            return w;
+          });
+          this.setData({ words });
+        }
+      } else {
+        // 已加载过记录，直接显示
+        const words = this.data.words.map(w => {
+          if (w.id === id) {
+            let relationRecords = w.relationRecords;
+            if (!relationRecords || relationRecords.length !== w.relation_records.length) {
+              relationRecords = new Array(w.relation_records.length).fill(null);
+              w.relationRecords.forEach((record, index) => {
+                if (record) {
+                  relationRecords[index] = record;
+                }
+              });
+            }
+            
+            return { 
+              ...w, 
+              relationRecords,
+              showRelations: true,
+              showExplanations: false,
+              currentRelationIndex: 0
+            };
+          }
+          return w;
+        });
+        this.setData({ words });
+      }
+    }
   },
 
   handlePrevRelation(e) {
@@ -263,15 +324,44 @@ Page({
     this.setData({ words });
   },
 
-  handleNextRelation(e) {
+  async handleNextRelation(e) {
     const { id } = e.currentTarget.dataset;
-    const words = this.data.words.map(w => {
-      if (w.id === id && w.currentRelationIndex < w.relationRecords.length - 1) {
-        return { ...w, currentRelationIndex: w.currentRelationIndex + 1 };
+    const word = this.data.words.find(w => w.id === id);
+    const nextIndex = word.currentRelationIndex + 1;
+    
+    if (nextIndex >= word.relation_records.length) return;
+    
+    if (!word.loadedRecordIds.has(word.relation_records[nextIndex])) {
+      const record = await this.getRecord(word.relation_records[nextIndex], word.word);
+      
+      if (record) {
+        const words = this.data.words.map(w => {
+          if (w.id === id) {
+            const loadedRecordIds = new Set(w.loadedRecordIds);
+            loadedRecordIds.add(word.relation_records[nextIndex]);
+            const relationRecords = [...w.relationRecords];
+            relationRecords[nextIndex] = record;
+            return {
+              ...w,
+              relationRecords,
+              loadedRecordIds,
+              currentRelationIndex: nextIndex
+            };
+          }
+          return w;
+        });
+        this.setData({ words });
       }
-      return w;
-    });
-    this.setData({ words });
+    } else {
+      // 已加载过的记录，直接切换
+      const words = this.data.words.map(w => {
+        if (w.id === id) {
+          return { ...w, currentRelationIndex: nextIndex };
+        }
+        return w;
+      });
+      this.setData({ words });
+    }
   },
 
   handlePrevPage() {
