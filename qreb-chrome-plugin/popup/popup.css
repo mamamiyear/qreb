@@ -82,13 +82,13 @@ h2 {
   border: 1px solid #e5e7eb;
   border-radius: 4px;
   margin-bottom: 8px;
+  margin-right: 15px;
   position: relative;
 }
 
 .record-content {
   font-size: 14px;
   margin-bottom: 4px;
-  padding-right: 32px;  /* 减小右侧间距 */
 }
 
 /* 修改操作按钮样式 */
@@ -99,6 +99,7 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  z-index: 10; /* 确保按钮在内容之上 */
 }
 
 .action-icon {
@@ -118,14 +119,24 @@ h2 {
   opacity: 1;
 }
 
-/* 翻译按钮样式 */
-.action-icon.translate-button {
-  font-size: 14px;
+/* 移除翻译按钮样式，改为点击内容显示翻译 */
+.record-content {
+  cursor: pointer;
 }
 
-/* 删除按钮样式 */
+/* 删除按钮样式 - 只保留小叉号，移除外圈 */
 .action-icon.delete-button {
   font-size: 16px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 0;  /* 调整位置到右上角 */
+  right: 0;  /* 调整位置到右上角 */
+  border: none;  /* 移除边框 */
+  background-color: transparent;  /* 移除背景 */
 }
 
 /* 按钮悬停效果 */
@@ -137,6 +148,8 @@ h2 {
 
 .action-icon.delete-button:hover {
   color: #ff4d4f;
+  border-color: #ff4d4f;
+  background-color: rgba(255, 77, 79, 0.1);
 }
 
 .action-icon.active {
@@ -261,4 +274,4 @@ input {
 .pagination-info {
   color: rgba(0, 0, 0, 0.45);
   font-size: 12px;
-} 
+}
