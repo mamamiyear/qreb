@@ -1,10 +1,11 @@
-import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback } from 'react';
+import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback, useRef } from 'react';
 import { Input, Button, Space, message, Modal, Spin, Pagination } from 'antd';
 import { CloseCircleOutlined, TranslationOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import {API_BASE_URL, request} from '../utils/request';
 import { getToken } from '../utils/auth';
 import { StyledCard } from '../styles/commonStyles';
+import { initSwipeHandler, isMobileDevice } from '../utils/swipeHandler';
 
 const RecordItem = styled.div`
   padding: 12px;
@@ -12,6 +13,7 @@ const RecordItem = styled.div`
   border-radius: 4px;
   margin-bottom: 8px;
   position: relative;
+  overflow: hidden; /* 确保滑动按钮不会溢出 */
 
   @media (max-width: 768px) {
     padding: 8px;
@@ -25,7 +27,7 @@ const RecordItem = styled.div`
 
     @media (max-width: 768px) {
       font-size: 13px;
-      padding-right: 40px;
+      padding-right: 0; /* 移动端不需要右侧padding，因为按钮会通过滑动显示 */
     }
   }
 
@@ -43,6 +45,24 @@ const RecordItem = styled.div`
     right: 8px;
     display: flex;
     gap: 8px;
+    
+    @media (max-width: 768px) {
+      top: 0;
+      right: -80px; /* 默认隐藏在右侧 */
+      height: 100%;
+      width: 80px;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      background-color: #f5f5f5;
+      transition: right 0.3s ease;
+    }
+  }
+
+  &.swiped-left .action-buttons {
+    @media (max-width: 768px) {
+      right: 0; /* 左滑时显示操作按钮 */
+    }
   }
 
   .action-icon {
@@ -58,10 +78,29 @@ const RecordItem = styled.div`
     &.delete-button:hover {
       color: #ff4d4f;
     }
+    
+    @media (max-width: 768px) {
+      font-size: 20px; /* 移动端增大图标尺寸，便于触控 */
+      padding: 8px;
+    }
+  }
+  
+  .record-content-wrapper {
+    @media (max-width: 768px) {
+      transform: translateX(0);
+      transition: transform 0.3s ease;
+    }
+  }
+  
+  &.swiped-left .record-content-wrapper {
+    @media (max-width: 768px) {
+      transform: translateX(-80px); /* 左滑时内容也向左移动 */
+    }
   }
 `;
 
 const HomePage = forwardRef((props, ref) => {
+  const swipeHandlersRef = useRef({});
   const [content, setContent] = useState('');
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -77,6 +116,14 @@ const HomePage = forwardRef((props, ref) => {
       setCurrent(1);
       setPageSize(10);
       setTotal(0);
+      
+      // 清理所有滑动处理器
+      Object.values(swipeHandlersRef.current).forEach(handler => {
+        if (handler && handler.cleanup) {
+          handler.cleanup();
+        }
+      });
+      swipeHandlersRef.current = {};
     },
     loadData: () => {
       loadRecentRecords();
@@ -185,6 +232,15 @@ const HomePage = forwardRef((props, ref) => {
   // 当分页参数改变时重新加载数据
   useEffect(() => {
     loadRecentRecords();
+    
+    // 组件卸载时清理所有滑动处理器
+    return () => {
+      Object.values(swipeHandlersRef.current).forEach(handler => {
+        if (handler && handler.cleanup) {
+          handler.cleanup();
+        }
+      });
+    };
   }, [loadRecentRecords]);
 
   // 添加新记录
@@ -276,33 +332,64 @@ const HomePage = forwardRef((props, ref) => {
             <p>暂无记录</p>
           ) : (
             <>
-              {records.map(record => (
-                <RecordItem key={record.id}>
-                  <div className="action-buttons">
-                    {!record.translation ? (
-                      <TranslationOutlined
-                        className="action-icon"
-                        spin={record.translating}
-                        onClick={() => handleTranslate(record.id)}
+              {records.map(record => {
+                // 使用ref回调函数来获取DOM元素并设置滑动处理
+                const setupSwipeHandlers = (element) => {
+                  if (element && isMobileDevice()) {
+                    // 如果已经有处理器，先清理
+                    if (swipeHandlersRef.current[record.id]) {
+                      swipeHandlersRef.current[record.id].cleanup();
+                    }
+                    
+                    // 设置新的滑动处理器
+                    swipeHandlersRef.current[record.id] = initSwipeHandler(
+                      element,
+                      // 左滑显示操作按钮
+                      () => {
+                        element.classList.add('swiped-left');
+                      },
+                      // 右滑隐藏操作按钮
+                      () => {
+                        element.classList.remove('swiped-left');
+                      }
+                    );
+                  }
+                };
+                
+                return (
+                  <RecordItem 
+                    key={record.id} 
+                    ref={setupSwipeHandlers}
+                    className={record.swiped ? 'swiped-left' : ''}
+                  >
+                    <div className="action-buttons">
+                      {!record.translation ? (
+                        <TranslationOutlined
+                          className="action-icon"
+                          spin={record.translating}
+                          onClick={() => handleTranslate(record.id)}
+                        />
+                      ) : (
+                        <TranslationOutlined
+                          className="action-icon"
+                          style={{ color: record.showTranslation ? '#1890ff' : '#999' }}
+                          onClick={() => toggleTranslation(record.id)}
+                        />
+                      )}
+                      <CloseCircleOutlined 
+                        className="action-icon delete-button"
+                        onClick={() => handleDeleteRecord(record.id)}
                       />
-                    ) : (
-                      <TranslationOutlined
-                        className="action-icon"
-                        style={{ color: record.showTranslation ? '#1890ff' : '#999' }}
-                        onClick={() => toggleTranslation(record.id)}
-                      />
-                    )}
-                    <CloseCircleOutlined 
-                      className="action-icon delete-button"
-                      onClick={() => handleDeleteRecord(record.id)}
-                    />
-                  </div>
-                  <div className="record-content">{record.content}</div>
-                  {record.showTranslation && record.translation && (
-                    <div className="record-translation">{record.translation}</div>
-                  )}
-                </RecordItem>
-              ))}
+                    </div>
+                    <div className="record-content-wrapper">
+                      <div className="record-content">{record.content}</div>
+                      {record.showTranslation && record.translation && (
+                        <div className="record-translation">{record.translation}</div>
+                      )}
+                    </div>
+                  </RecordItem>
+                );
+              })}
               <Pagination
                 style={{ marginTop: '16px', textAlign: 'right' }}
                 current={current}
@@ -324,4 +411,4 @@ const HomePage = forwardRef((props, ref) => {
   );
 });
 
-export default HomePage; 
+export default HomePage;

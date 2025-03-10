@@ -1,9 +1,10 @@
-import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback } from 'react';
+import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback, useRef } from 'react';
 import { Table, Typography, Spin, message, Input, Space, Pagination } from 'antd';
 import { SearchOutlined, TranslationOutlined, LinkOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
 import styled from 'styled-components';
 import {API_BASE_URL, request} from '../utils/request';
 import { getToken } from '../utils/auth';
+import { initSwipeHandler, isMobileDevice } from '../utils/swipeHandler';
 import { StyledCard } from '../styles/commonStyles';
 
 const { Text } = Typography;
@@ -66,6 +67,8 @@ const TranslationItem = styled.div`
 // 修改 MobileWordItem 组件的样式
 const MobileWordItem = styled.div`
   display: none;
+  position: relative;
+  overflow: hidden; /* 确保滑动按钮不会溢出 */
   
   @media (max-width: 768px) {
     display: block;
@@ -82,6 +85,47 @@ const MobileWordItem = styled.div`
         margin-right: 8px;
         font-weight: 600;  // 添加字体加粗
       }
+    }
+    
+    .word-content-wrapper {
+      transform: translateX(0);
+      transition: transform 0.3s ease;
+    }
+    
+    &.swiped-left .word-content-wrapper {
+      transform: translateX(-80px); /* 左滑时内容向左移动 */
+    }
+    
+    .action-buttons {
+      position: absolute;
+      top: 0;
+      right: -80px; /* 默认隐藏在右侧 */
+      height: 100%;
+      width: 80px;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      background-color: #f5f5f5;
+      transition: right 0.3s ease;
+    }
+    
+    &.swiped-left .action-buttons {
+      right: 0; /* 左滑时显示操作按钮 */
+    }
+    
+    .action-icon {
+      font-size: 20px; /* 移动端增大图标尺寸，便于触控 */
+      padding: 8px;
+      color: #999;
+      cursor: pointer;
+      transition: color 0.3s;
+      
+      &:hover {
+        color: #1890ff;
+      }
+      
+      /* 移除删除按钮样式 */
     }
   }
 `;
@@ -167,6 +211,7 @@ const RelatedRecordSection = styled.div`
 `;
 
 const WordbookPage = forwardRef((props, ref) => {
+  const swipeHandlersRef = useRef({});
   const [loading, setLoading] = useState(false);
   const [words, setWords] = useState([]);
   const [searchText, setSearchText] = useState('');
@@ -187,6 +232,14 @@ const WordbookPage = forwardRef((props, ref) => {
       setCurrent(1);
       setPageSize(10);
       setTotal(0);
+      
+      // 清理所有滑动处理器
+      Object.values(swipeHandlersRef.current).forEach(handler => {
+        if (handler && handler.cleanup) {
+          handler.cleanup();
+        }
+      });
+      swipeHandlersRef.current = {};
     },
     loadData: () => {
       fetchWords();
@@ -301,6 +354,8 @@ const WordbookPage = forwardRef((props, ref) => {
     }
   }, [current, pageSize, total, searchText]);
 
+  // 单词本页面不需要删除功能
+  
   const handleTranslate = async (wordId) => {
     try {
       if (wordTranslations[wordId]) {
@@ -433,48 +488,90 @@ const WordbookPage = forwardRef((props, ref) => {
   };
 
   // 修改 renderMobileWordItem 函数中的单词渲染部分
-  const renderMobileWordItem = (word) => (
-    <MobileWordItem key={word.id}>
-      <div className="word-header">
-        <Text strong className="word-text">{word.word}</Text>  {/* 使用 Text 组件并添加 strong 属性 */}
-        <TranslationIcon 
-          spin={translatingWords.has(word.id)}
-          className={wordTranslations[word.id] ? 'active' : ''}
-          onClick={() => handleTranslate(word.id)}
-        />
-        {word.relationRecords?.length > 0 && (
-          <RelatedRecordIcon
-            className={expandedWordId === word.id ? 'active' : ''}
-            onClick={() => handleToggleRelatedRecords(word.id, word.word)}
+  const renderMobileWordItem = (word) => {
+    // 使用ref回调函数来获取DOM元素并设置滑动处理
+    const setupSwipeHandlers = (element) => {
+      if (element && isMobileDevice()) {
+        // 如果已经有处理器，先清理
+        if (swipeHandlersRef.current[word.id]) {
+          swipeHandlersRef.current[word.id].cleanup();
+        }
+        
+        // 设置新的滑动处理器
+        swipeHandlersRef.current[word.id] = initSwipeHandler(
+          element,
+          // 左滑显示操作按钮
+          () => {
+            element.classList.add('swiped-left');
+          },
+          // 右滑隐藏操作按钮
+          () => {
+            element.classList.remove('swiped-left');
+          }
+        );
+      }
+    };
+    
+    return (
+      <MobileWordItem 
+        key={word.id} 
+        ref={setupSwipeHandlers}
+        className={word.swiped ? 'swiped-left' : ''}
+      >
+        <div className="action-buttons">
+          <TranslationIcon 
+            className="action-icon"
+            spin={translatingWords.has(word.id)}
+            onClick={() => handleTranslate(word.id)}
           />
-        )}
-      </div>
-      <ExplanationList>
-        {(word.explanations || []).map((exp, index) => (
-          <li key={index}>
-            <Text type="secondary" style={{ marginRight: 8 }}>
-              [{exp.class}]
-            </Text>
-            <Text>{exp.explanation}</Text>
-            {wordTranslations[word.id] && wordTranslations[word.id][index]?.translations && (
-              <TranslationWrapper>
-                {wordTranslations[word.id][index].translations.map((trans, tIndex) => (
-                  <TranslationItem key={tIndex}>
-                    <span className="language-tag">{trans.language}</span>
-                    {trans.content}
-                  </TranslationItem>
-                ))}
-              </TranslationWrapper>
-            )}
-          </li>
-        ))}
-      </ExplanationList>
-      {expandedWordId === word.id && renderRelatedRecord(word)}
-    </MobileWordItem>
-  );
+          {word.relationRecords?.length > 0 && (
+            <RelatedRecordIcon
+              className={`action-icon ${expandedWordId === word.id ? 'active' : ''}`}
+              onClick={() => handleToggleRelatedRecords(word.id, word.word)}
+            />
+          )}
+        </div>
+        <div className="word-content-wrapper">
+          <div className="word-header">
+            <Text strong className="word-text">{word.word}</Text>
+          </div>
+          <ExplanationList>
+            {(word.explanations || []).map((exp, index) => (
+              <li key={index}>
+                <Text type="secondary" style={{ marginRight: 8 }}>
+                  [{exp.class}]
+                </Text>
+                <Text>{exp.explanation}</Text>
+                {wordTranslations[word.id] && wordTranslations[word.id][index]?.translations && (
+                  <TranslationWrapper>
+                    {wordTranslations[word.id][index].translations.map((trans, tIndex) => (
+                      <TranslationItem key={tIndex}>
+                        <span className="language-tag">{trans.language}</span>
+                        {trans.content}
+                      </TranslationItem>
+                    ))}
+                  </TranslationWrapper>
+                )}
+              </li>
+            ))}
+          </ExplanationList>
+          {expandedWordId === word.id && renderRelatedRecord(word)}
+        </div>
+      </MobileWordItem>
+    );
+  };
 
   useEffect(() => {
     fetchWords();
+    
+    // 组件卸载时清理所有滑动处理器
+    return () => {
+      Object.values(swipeHandlersRef.current).forEach(handler => {
+        if (handler && handler.cleanup) {
+          handler.cleanup();
+        }
+      });
+    };
   }, [fetchWords]);
 
   const StyledDesktopTable = styled(DesktopTable)`
@@ -547,4 +644,4 @@ const WordbookPage = forwardRef((props, ref) => {
   );
 });
 
-export default WordbookPage; 
+export default WordbookPage;
