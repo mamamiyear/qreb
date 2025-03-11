@@ -17,3 +17,4 @@ qreb-service/qreb.log
 qreb-service/qreb.rc.yaml
 qreb-service/qreb*.log
 qreb-web-client/package-lock.json
+qreb-service/src/storage/obs/obs_local_prefix/*

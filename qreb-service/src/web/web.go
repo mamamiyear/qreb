@@ -1,6 +1,7 @@
 package web
 
 import (
+	"code.mamaiyear.site/qreb/src/storage/obs"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 
 type Service struct {
 	engine *gin.Engine
+	obs    obs.ObjectStorage
 }
 
 // responseWriter 自定义的响应写入器，用于获取响应状态码
@@ -71,6 +73,7 @@ func (my *Service) Init() error {
 	gin.SetMode(gin.ReleaseMode)
 	my.engine = gin.New()
 	my.engine.Use(GinLogMiddleware(log.StandardLogger()))
+	my.obs = obs.GetObs()
 	return my.initApi()
 }
 
@@ -137,6 +140,8 @@ func (my *Service) initApi() error {
 	authorized := api.Group("/")
 	authorized.Use(AuthMiddleware())
 	{
+		authorized.POST("/users/avatar", my.ApiUserUpdateAvatar)
+
 		authorized.GET("/words", my.ApiWords)
 		authorized.GET("/words/:id", my.ApiWords)
 

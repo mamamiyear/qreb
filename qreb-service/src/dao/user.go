@@ -10,6 +10,7 @@ type User struct {
 	Password string `gorm:"size:100"`
 	Email    string `gorm:"size:100;uniqueIndex"`
 	Status   int    `gorm:"default:0"` // 1:正常 0:禁用
+	Avatar   string `gorm:"size:255"` // 用户头像链接
 }
 
 const (

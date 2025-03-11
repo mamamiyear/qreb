@@ -5,6 +5,7 @@ import (
 	"code.mamaiyear.site/qreb/src/common"
 	"code.mamaiyear.site/qreb/src/dao"
 	"code.mamaiyear.site/qreb/src/service"
+	"code.mamaiyear.site/qreb/src/storage/obs"
 	"code.mamaiyear.site/qreb/src/utils"
 	"code.mamaiyear.site/qreb/src/web"
 	"fmt"
@@ -43,6 +44,11 @@ func main() {
 	}
 	service.InitRecordProcessService()
 	service.InitWordProcessService()
+
+	err = obs.Init(obs.SupplierTypeLocal)
+	if err != nil {
+		panic(err)
+	}
 
 	webService := web.Service{}
 	err = webService.Init()
