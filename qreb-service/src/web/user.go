@@ -192,7 +192,7 @@ func (my *Service) ApiUserAvatar(ctx *gin.Context) {
 			return
 		}
 
-		fileName := fmt.Sprintf("/users/%d/avatar", userID)
+		fileName := fmt.Sprintf("users/%d/avatar", userID)
 		if err := my.obs.Put(fileName, fileBytes); err != nil {
 			ctx.JSON(http.StatusInternalServerError, ErrRsp(fmt.Errorf("保存头像文件失败: %v", err)))
 			return
