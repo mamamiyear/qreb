@@ -38,14 +38,14 @@ func main() {
 		log.Info("init database successfully.")
 	}
 
-	err = ai.Init(ai.SupplierVolcano)
+	err = ai.Init(viper.GetString("ai.supplier"))
 	if err != nil {
 		panic(err)
 	}
 	service.InitRecordProcessService()
 	service.InitWordProcessService()
 
-	err = obs.Init(obs.SupplierTypeLocal)
+	err = obs.Init(viper.GetString("storage.obs.supplier"))
 	if err != nil {
 		panic(err)
 	}

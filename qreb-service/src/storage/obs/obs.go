@@ -34,12 +34,9 @@ type ObjectStorage interface {
 	Delete(path string) error
 }
 
-// SupplierType 定义存储供应商类型
-type SupplierType string
-
 const (
-	SupplierTypeLocal SupplierType = "local"
-	SupplierTypeQiNiu SupplierType = "qiniu"
+	SupplierTypeLocal = "local"
+	SupplierTypeQiNiu = "qiniu"
 )
 
 var (
@@ -47,7 +44,7 @@ var (
 )
 
 // Init 初始化对象存储服务
-func Init(supplier SupplierType) error {
+func Init(supplier string) error {
 	switch supplier {
 	case SupplierTypeLocal:
 		prefix := viper.GetString("storage.obs.local.prefix")
