@@ -170,7 +170,7 @@ func (my *Service) ApiUserUpdateAvatar(ctx *gin.Context) {
 			return
 		}
 
-		ctx.Data(http.StatusOK, "image/jpeg", avatarBytes)
+		ctx.Data(http.StatusOK, user.AvatarType, avatarBytes)
 	case http.MethodPost:
 		var file *multipart.FileHeader
 		file, err = ctx.FormFile("avatar")
@@ -192,9 +192,15 @@ func (my *Service) ApiUserUpdateAvatar(ctx *gin.Context) {
 			return
 		}
 
-		fileName := fmt.Sprintf("avatars/%d_%s", userID, file.Filename)
+		fileName := fmt.Sprintf("/users/%d/avatar", userID)
 		if err := my.obs.Put(fileName, fileBytes); err != nil {
 			ctx.JSON(http.StatusInternalServerError, ErrRsp(fmt.Errorf("保存头像文件失败: %v", err)))
+			return
+		}
+
+		fileType, err := utils.DetermineImageType(fileBytes)
+		if err != nil {
+			ctx.JSON(http.StatusForbidden, ErrRsp(fmt.Errorf("头像文件类型不支持: %v", err)))
 			return
 		}
 
@@ -207,6 +213,7 @@ func (my *Service) ApiUserUpdateAvatar(ctx *gin.Context) {
 		}
 
 		user.Avatar = fileName
+		user.AvatarType = fileType
 		if err := dao.GetDb().Save(user).Error; err != nil {
 			ctx.JSON(http.StatusInternalServerError, ErrRsp(fmt.Errorf("更新用户头像失败: %v", err)))
 			return
