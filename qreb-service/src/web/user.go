@@ -138,8 +138,8 @@ func (my *Service) ApiUserLogout(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, OkRsp("logout successfully"))
 }
 
-// ApiUserUpdateAvatar 添加用户更新头像API
-func (my *Service) ApiUserUpdateAvatar(ctx *gin.Context) {
+// ApiUserAvatar 添加用户更新头像API
+func (my *Service) ApiUserAvatar(ctx *gin.Context) {
 	var err error
 	method := ctx.Request.Method
 	userID := ctx.GetUint(UserIDKey)

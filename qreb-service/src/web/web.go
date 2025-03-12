@@ -140,7 +140,8 @@ func (my *Service) initApi() error {
 	authorized := api.Group("/")
 	authorized.Use(AuthMiddleware())
 	{
-		authorized.POST("/users/avatar", my.ApiUserUpdateAvatar)
+		authorized.GET("/users/avatar", my.ApiUserAvatar)
+		authorized.POST("/users/avatar", my.ApiUserAvatar)
 
 		authorized.GET("/words", my.ApiWords)
 		authorized.GET("/words/:id", my.ApiWords)
