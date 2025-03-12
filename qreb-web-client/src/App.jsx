@@ -248,12 +248,6 @@ const MainLayout = () => {
     }
   }, [user]);
 
-  // 处理头像点击
-  const handleAvatarClick = (e) => {
-    // 防止事件冒泡到 Dropdown
-    e.stopPropagation();
-  };
-
   const handleFileSelect = () => {
     fileInputRef.current?.click();
   };
@@ -410,13 +404,12 @@ const MainLayout = () => {
       <UserArea>
         {user ? (
           <>
-            <Dropdown overlay={userMenu} placement="bottomRight">
+            <Dropdown overlay={userMenu} placement="bottomRight" trigger={['click']}>
               <div style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
                 <UserAvatar
                   size="large"
                   icon={<UserOutlined />}
                   src={avatarUrl}
-                  onClick={handleAvatarClick}
                 />
                 <span className="username" style={{ marginLeft: 8 }}>
                   {user.username}
@@ -553,4 +546,4 @@ const App = () => {
   );
 };
 
-export default App; 
+export default App;
