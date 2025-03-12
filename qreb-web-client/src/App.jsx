@@ -1,5 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Layout, Menu, Button, Avatar, Dropdown, message } from 'antd';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Layout, Menu, Button, Avatar, Dropdown, message, Modal } from 'antd';
+import Cropper from 'react-easy-crop';
 import { 
   MenuFoldOutlined, 
   MenuUnfoldOutlined, 
@@ -9,7 +10,7 @@ import {
   LogoutOutlined,
   LoginOutlined,
   UserAddOutlined,
-  UserSwitchOutlined
+  CameraOutlined
 } from '@ant-design/icons';
 import styled from 'styled-components';
 import HomePage from './pages/HomePage';
@@ -151,17 +152,47 @@ const Mask = styled.div`
   }
 `;
 
+const UserAvatar = styled(Avatar)`
+  cursor: pointer;
+  &:hover {
+    opacity: 0.8;
+  }
+`;
+
+const HiddenInput = styled.input`
+  display: none;
+`;
+
+const CropContainer = styled.div`
+  position: relative;
+  width: 100%;
+  height: 300px;
+  background: #333;
+`;
+
+const CropControls = styled.div`
+  margin-top: 16px;
+  text-align: center;
+`;
+
 const MainLayout = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [selectedKey, setSelectedKey] = useState('home');
   const [loginVisible, setLoginVisible] = useState(false);
   const [registerVisible, setRegisterVisible] = useState(false);
   const [user, setCurrentUser] = useState(getUser());
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const fileInputRef = useRef(null);
   const homePageRef = useRef(null);
   const wordbookRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
   const [isMobile, setIsMobile] = useState(false);
+  const [cropModalVisible, setCropModalVisible] = useState(false);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [crop, setCrop] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
 
   React.useEffect(() => {
     if (location.pathname === '/wordbook') {
@@ -190,6 +221,135 @@ const MainLayout = () => {
     window.addEventListener('resize', checkMobile);
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
+
+  // 获取用户头像
+  const fetchAvatar = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/users/avatar`, {
+        headers: {
+          'Authorization': `Bearer ${getToken()}`
+        }
+      });
+      
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        setAvatarUrl(url);
+      }
+    } catch (error) {
+      console.error('获取头像失败:', error);
+    }
+  };
+
+  // 在组件加载和用户变化时获取头像
+  useEffect(() => {
+    if (user) {
+      fetchAvatar();
+    }
+  }, [user]);
+
+  // 处理头像点击
+  const handleAvatarClick = (e) => {
+    // 防止事件冒泡到 Dropdown
+    e.stopPropagation();
+  };
+
+  const handleFileSelect = () => {
+    fileInputRef.current?.click();
+  };
+
+  const createImage = (url) =>
+    new Promise((resolve, reject) => {
+      const image = new Image();
+      image.addEventListener('load', () => resolve(image));
+      image.addEventListener('error', (error) => reject(error));
+      image.src = url;
+    });
+
+  const getCroppedImg = async (imageSrc, pixelCrop) => {
+    const image = await createImage(imageSrc);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    // 设置画布大小为裁切后的圆形区域
+    const size = Math.min(pixelCrop.width, pixelCrop.height);
+    canvas.width = size;
+    canvas.height = size;
+
+    // 绘制圆形裁切区域
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2, 0, 2 * Math.PI);
+    ctx.clip();
+
+    // 绘制图片
+    ctx.drawImage(
+      image,
+      pixelCrop.x,
+      pixelCrop.y,
+      pixelCrop.width,
+      pixelCrop.height,
+      0,
+      0,
+      size,
+      size
+    );
+
+    return new Promise((resolve) => {
+      canvas.toBlob((blob) => {
+        resolve(blob);
+      }, 'image/jpeg');
+    });
+  };
+
+  const onCropComplete = useCallback((croppedArea, croppedAreaPixels) => {
+    setCroppedAreaPixels(croppedAreaPixels);
+  }, []);
+
+  // 处理头像上传
+  const handleAvatarUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setSelectedFile(URL.createObjectURL(file));
+    setCropModalVisible(true);
+    event.target.value = '';
+  };
+
+  const handleCropCancel = () => {
+    setCropModalVisible(false);
+    setSelectedFile(null);
+    setCrop({ x: 0, y: 0 });
+    setZoom(1);
+  };
+
+  const handleCropConfirm = async () => {
+    try {
+      if (!croppedAreaPixels || !selectedFile) return;
+
+      const croppedImage = await getCroppedImg(selectedFile, croppedAreaPixels);
+      const formData = new FormData();
+      formData.append('avatar', croppedImage, 'avatar.jpg');
+
+      const response = await fetch(`${API_BASE_URL}/users/avatar`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${getToken()}`
+        },
+        body: formData
+      });
+
+      if (response.ok) {
+        message.success('头像更新成功');
+        fetchAvatar();
+        handleCropCancel();
+      } else {
+        message.error('头像更新失败');
+      }
+    } catch (error) {
+      console.error('上传头像失败:', error);
+      message.error('上传头像失败');
+    }
+  };
 
   const handleLoginSuccess = (data) => {
     setToken(data.token);
@@ -236,60 +396,83 @@ const MainLayout = () => {
           {user?.username}
         </Menu.Item>
       )}
+      <Menu.Item key="updateAvatar" icon={<CameraOutlined />} onClick={handleFileSelect}>
+        更新头像
+      </Menu.Item>
       <Menu.Item key="logout" icon={<LogoutOutlined />} onClick={handleLogout}>
         退出登录
       </Menu.Item>
     </Menu>
   );
 
-  const guestMenu = (
-    <Menu>
-      <Menu.Item key="login" icon={<LoginOutlined />} onClick={() => setLoginVisible(true)}>
-        登录
-      </Menu.Item>
-      <Menu.Item key="register" icon={<UserAddOutlined />} onClick={() => setRegisterVisible(true)}>
-        注册
-      </Menu.Item>
-    </Menu>
-  );
-
   const renderUserArea = () => {
-    if (user) {
-      return (
-        <Dropdown overlay={userMenu} trigger={['click']} placement="bottomRight">
-          <span style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-            <Avatar icon={<UserOutlined />} />
-            <span className="username" style={{ marginLeft: 8, display: isMobile ? 'none' : 'inline' }}>
-              {user.username}
-            </span>
-          </span>
-        </Dropdown>
-      );
-    }
-
-    if (isMobile) {
-      return (
-        <Dropdown overlay={guestMenu} trigger={['click']} placement="bottomRight">
-          <Avatar 
-            icon={<UserSwitchOutlined />} 
-            style={{ 
-              cursor: 'pointer',
-              backgroundColor: '#d9d9d9'
-            }} 
-          />
-        </Dropdown>
-      );
-    }
-
     return (
-      <>
-        <Button type="link" onClick={() => setLoginVisible(true)}>
-          登录
-        </Button>
-        <Button type="primary" onClick={() => setRegisterVisible(true)}>
-          注册
-        </Button>
-      </>
+      <UserArea>
+        {user ? (
+          <>
+            <Dropdown overlay={userMenu} placement="bottomRight">
+              <div style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                <UserAvatar
+                  size="large"
+                  icon={<UserOutlined />}
+                  src={avatarUrl}
+                  onClick={handleAvatarClick}
+                />
+                <span className="username" style={{ marginLeft: 8 }}>
+                  {user.username}
+                </span>
+              </div>
+            </Dropdown>
+            <HiddenInput
+              type="file"
+              ref={fileInputRef}
+              accept="image/*"
+              onChange={handleAvatarUpload}
+            />
+            <Modal
+              title="裁切头像"
+              visible={cropModalVisible}
+              onCancel={handleCropCancel}
+              onOk={handleCropConfirm}
+              width={500}
+              destroyOnClose
+            >
+              {selectedFile && (
+                <>
+                  <CropContainer>
+                    <Cropper
+                      image={selectedFile}
+                      crop={crop}
+                      zoom={zoom}
+                      aspect={1}
+                      cropShape="round"
+                      showGrid={false}
+                      onCropChange={setCrop}
+                      onZoomChange={setZoom}
+                      onCropComplete={onCropComplete}
+                    />
+                  </CropContainer>
+                  <CropControls>
+                    <Button.Group>
+                      <Button onClick={() => setZoom(Math.max(1, zoom - 0.1))}>缩小</Button>
+                      <Button onClick={() => setZoom(Math.min(3, zoom + 0.1))}>放大</Button>
+                    </Button.Group>
+                  </CropControls>
+                </>
+              )}
+            </Modal>
+          </>
+        ) : (
+          <>
+            <Button type="text" icon={<LoginOutlined />} onClick={() => setLoginVisible(true)}>
+              登录
+            </Button>
+            <Button type="primary" icon={<UserAddOutlined />} onClick={() => setRegisterVisible(true)}>
+              注册
+            </Button>
+          </>
+        )}
+      </UserArea>
     );
   };
 
@@ -330,9 +513,7 @@ const MainLayout = () => {
             </MenuToggle>
           </LeftSection>
           <MobileLogo>QREB</MobileLogo>
-          <UserArea>
-            {renderUserArea()}
-          </UserArea>
+          {renderUserArea()}
         </HeaderWrapper>
         <MobileContentWrapper>
           <Content style={{ margin: '24px 16px', padding: 24, background: '#fff' }}>
