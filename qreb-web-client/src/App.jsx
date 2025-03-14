@@ -1,25 +1,26 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Layout, Menu, Button, Avatar, Dropdown, message, Modal } from 'antd';
-import Cropper from 'react-easy-crop';
-import { 
-  MenuFoldOutlined, 
-  MenuUnfoldOutlined, 
-  HomeOutlined, 
+import {
   BookOutlined,
-  UserOutlined,
-  LogoutOutlined,
+  CameraOutlined,
+  HomeOutlined,
   LoginOutlined,
+  LogoutOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
   UserAddOutlined,
-  CameraOutlined
+  UserOutlined,
+  UserSwitchOutlined
 } from '@ant-design/icons';
+import { Avatar, Button, Dropdown, Layout, Menu, message, Modal } from 'antd';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Cropper from 'react-easy-crop';
+import { Route, HashRouter as Router, Routes, useLocation, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
-import HomePage from './pages/HomePage';
-import WordbookPage from './pages/WordbookPage';
 import LoginModal from './components/LoginModal';
 import RegisterModal from './components/RegisterModal';
-import { getToken, getUser, clearAuth, setToken, setUser } from './utils/auth';
-import { HashRouter as Router, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import {API_BASE_URL} from "./utils/request";
+import HomePage from './pages/HomePage';
+import WordbookPage from './pages/WordbookPage';
+import { clearAuth, getToken, getUser, setToken, setUser } from './utils/auth';
+import { API_BASE_URL, request } from "./utils/request";
 
 const { Header, Sider, Content } = Layout;
 
@@ -222,29 +223,12 @@ const MainLayout = () => {
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // 获取用户头像
-  const fetchAvatar = async () => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/users/avatar`, {
-        headers: {
-          'Authorization': `Bearer ${getToken()}`
-        }
-      });
-      
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        setAvatarUrl(url);
-      }
-    } catch (error) {
-      console.error('获取头像失败:', error);
-    }
-  };
-
   // 在组件加载和用户变化时获取头像
   useEffect(() => {
     if (user) {
-      fetchAvatar();
+      setAvatarUrl(`${API_BASE_URL}/users/avatar/${user.avatar}`);
+    } else {
+      setAvatarUrl(''); // 清除头像URL
     }
   }, [user]);
 
@@ -324,7 +308,7 @@ const MainLayout = () => {
       const formData = new FormData();
       formData.append('avatar', croppedImage, 'avatar.jpg');
 
-      const response = await fetch(`${API_BASE_URL}/users/avatar`, {
+      const response = await request(`${API_BASE_URL}/users/avatar`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${getToken()}`
@@ -332,9 +316,15 @@ const MainLayout = () => {
         body: formData
       });
 
-      if (response.ok) {
+      if (response.error_code === 0) {
         message.success('头像更新成功');
-        fetchAvatar();
+        let avatar = response.data?.avatar;
+        let u = getUser();
+        if (u !== undefined) {
+          u.avatar = avatar;
+          setUser(u);
+          setCurrentUser(u);
+        }
         handleCropCancel();
       } else {
         message.error('头像更新失败');
@@ -399,6 +389,17 @@ const MainLayout = () => {
     </Menu>
   );
 
+  const guestMenu = (
+    <Menu>
+      <Menu.Item key="login" icon={<LoginOutlined />} onClick={() => setLoginVisible(true)}>
+        登录
+      </Menu.Item>
+      <Menu.Item key="register" icon={<UserAddOutlined />} onClick={() => setRegisterVisible(true)}>
+        注册
+      </Menu.Item>
+    </Menu>
+  );
+
   const renderUserArea = () => {
     return (
       <UserArea>
@@ -456,14 +457,27 @@ const MainLayout = () => {
             </Modal>
           </>
         ) : (
-          <>
-            <Button type="text" icon={<LoginOutlined />} onClick={() => setLoginVisible(true)}>
-              登录
-            </Button>
-            <Button type="primary" icon={<UserAddOutlined />} onClick={() => setRegisterVisible(true)}>
-              注册
-            </Button>
-          </>
+          isMobile ? (
+            <Dropdown overlay={guestMenu} trigger={['click']} placement="bottomRight">
+              <Avatar 
+                icon={<UserSwitchOutlined />} 
+                style={{ 
+                  cursor: 'pointer',
+                  backgroundColor: '#d9d9d9'
+                }} 
+              />
+            </Dropdown>
+          ) : (
+            <>
+              <Button type="text" icon={<LoginOutlined />} onClick={() => setLoginVisible(true)}>
+                登录
+              </Button>
+              <Button type="primary" icon={<UserAddOutlined />} onClick={() => setRegisterVisible(true)}>
+                注册
+              </Button>
+            </>
+          )
+          
         )}
       </UserArea>
     );
