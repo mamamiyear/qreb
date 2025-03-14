@@ -10,6 +10,7 @@ import (
 	"code.mamaiyear.site/qreb/src/dao"
 	"code.mamaiyear.site/qreb/src/utils"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 const UserIDKey = "userID"
@@ -127,6 +128,7 @@ func (my *Service) ApiUserLogin(ctx *gin.Context) {
 			"id":       user.ID,
 			"username": user.Username,
 			"email":    user.Email,
+			"avatar":   user.Avatar,
 		},
 	}))
 }
@@ -142,15 +144,33 @@ func (my *Service) ApiUserLogout(ctx *gin.Context) {
 func (my *Service) ApiUserAvatar(ctx *gin.Context) {
 	var err error
 	method := ctx.Request.Method
-	userID := ctx.GetUint(UserIDKey)
-	if userID == 0 {
-		ctx.JSON(http.StatusUnauthorized, ErrRsp(fmt.Errorf("请先登录")))
-		return
-	}
-
 	switch method {
 	case http.MethodGet:
-		// 获取头像文件的
+		var req struct {
+			Name string `uri:"name"`
+		}
+		err = ctx.ShouldBindUri(&req)
+		if err != nil {
+			ctx.JSON(http.StatusBadRequest, ErrRsp(err))
+			return
+		}
+		filePath := fmt.Sprintf("users/avatars/%s", req.Name)
+		avatarBytes, err := my.obs.Get(filePath)
+		if err != nil {
+			ctx.JSON(http.StatusNotFound, ErrRsp(fmt.Errorf("头像文件未找到: %v", err)))
+			return
+		}
+		avatarType, _ := utils.DetermineImageType(avatarBytes)
+		ctx.Data(http.StatusOK, avatarType, avatarBytes)
+	case http.MethodPost:
+		var rsp struct {
+			Avatar string `json:"avatar"`
+		}
+		userID := ctx.GetUint(UserIDKey)
+		if userID == 0 {
+			ctx.JSON(http.StatusUnauthorized, ErrRsp(fmt.Errorf("请先登录")))
+			return
+		}
 		user := &dao.User{}
 		user.ID = userID
 		err = user.Load()
@@ -159,19 +179,6 @@ func (my *Service) ApiUserAvatar(ctx *gin.Context) {
 			return
 		}
 
-		if user.Avatar == "" {
-			ctx.JSON(http.StatusNotFound, ErrRsp(fmt.Errorf("用户未设置头像")))
-			return
-		}
-
-		avatarBytes, err := my.obs.Get(user.Avatar)
-		if err != nil {
-			ctx.JSON(http.StatusInternalServerError, ErrRsp(fmt.Errorf("获取头像文件失败: %v", err)))
-			return
-		}
-
-		ctx.Data(http.StatusOK, user.AvatarType, avatarBytes)
-	case http.MethodPost:
 		var file *multipart.FileHeader
 		file, err = ctx.FormFile("avatar")
 		if err != nil {
@@ -191,35 +198,31 @@ func (my *Service) ApiUserAvatar(ctx *gin.Context) {
 			ctx.JSON(http.StatusInternalServerError, ErrRsp(fmt.Errorf("读取头像文件失败: %v", err)))
 			return
 		}
-
-		fileName := fmt.Sprintf("users/%d/avatar", userID)
-		if err := my.obs.Put(fileName, fileBytes); err != nil {
+		guid, err := uuid.NewUUID()
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, ErrRsp(fmt.Errorf("生成头像文件失败: %v", err)))
+			return
+		}
+		fileName := guid.String()
+		filePath := fmt.Sprintf("users/avatars/%s", fileName)
+		if err := my.obs.Put(filePath, fileBytes); err != nil {
 			ctx.JSON(http.StatusInternalServerError, ErrRsp(fmt.Errorf("保存头像文件失败: %v", err)))
 			return
 		}
 
-		fileType, err := utils.DetermineImageType(fileBytes)
+		_, err = utils.DetermineImageType(fileBytes)
 		if err != nil {
 			ctx.JSON(http.StatusForbidden, ErrRsp(fmt.Errorf("头像文件类型不支持: %v", err)))
 			return
 		}
 
-		user := &dao.User{}
-		user.ID = userID
-		err = user.Load()
-		if err != nil {
-			ctx.JSON(http.StatusInternalServerError, ErrRsp(fmt.Errorf("获取用户信息失败: %v", err)))
-			return
-		}
-
 		user.Avatar = fileName
-		user.AvatarType = fileType
-		if err := dao.GetDb().Save(user).Error; err != nil {
+		if err := user.Save(); err != nil {
 			ctx.JSON(http.StatusInternalServerError, ErrRsp(fmt.Errorf("更新用户头像失败: %v", err)))
 			return
 		}
-
-		ctx.JSON(http.StatusOK, OkRsp("头像更新成功"))
+		rsp.Avatar = user.Avatar
+		ctx.JSON(http.StatusOK, OkRsp(rsp))
 	default:
 		ctx.JSON(http.StatusMethodNotAllowed, ErrRsp(fmt.Errorf("not support the method: %s", method)))
 	}

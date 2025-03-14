@@ -1,11 +1,12 @@
 package web
 
 import (
-	"code.mamaiyear.site/qreb/src/storage/obs"
 	"errors"
 	"fmt"
 	"net/http"
 	"time"
+
+	"code.mamaiyear.site/qreb/src/storage/obs"
 
 	"code.mamaiyear.site/qreb/src/utils"
 
@@ -135,12 +136,12 @@ func (my *Service) initApi() error {
 	api.POST("/users/register", my.ApiUserRegister)
 	api.POST("/users/login", my.ApiUserLogin)
 	api.POST("/users/logout", AuthMiddleware(), my.ApiUserLogout)
+	api.GET("/users/avatar/:name", my.ApiUserAvatar)
 
 	// 需要认证的API
 	authorized := api.Group("/")
 	authorized.Use(AuthMiddleware())
 	{
-		authorized.GET("/users/avatar", my.ApiUserAvatar)
 		authorized.POST("/users/avatar", my.ApiUserAvatar)
 
 		authorized.GET("/words", my.ApiWords)
