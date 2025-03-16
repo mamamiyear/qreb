@@ -216,6 +216,10 @@ func (my *Service) ApiUserAvatar(ctx *gin.Context) {
 			return
 		}
 
+		if user.Avatar != "" {
+			_ = my.obs.Delete(fmt.Sprintf("users/avatars/%s", user.Avatar))
+		}
+
 		user.Avatar = fileName
 		if err := user.Save(); err != nil {
 			ctx.JSON(http.StatusInternalServerError, ErrRsp(fmt.Errorf("更新用户头像失败: %v", err)))
