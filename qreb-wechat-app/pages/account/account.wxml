@@ -2,8 +2,8 @@
   <block wx:if="{{user}}">
     <!-- 已登录状态 -->
     <view class="user-info">
-      <view class="avatar">
-        <image src="/assets/icons/user-avatar.png" mode="aspectFit"/>
+      <view class="avatar" bindtap="handleUpdateAvatar">
+        <image src="{{avatar}}" mode="aspectFit"/>
       </view>
       <text class="username">{{user.username}}</text>
       <button class="logout-btn" bindtap="handleLogout">退出登录</button>
@@ -65,4 +65,4 @@
       </block>
     </view>
   </block>
-</view> 
+</view>

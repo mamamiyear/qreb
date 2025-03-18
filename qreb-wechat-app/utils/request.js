@@ -1,6 +1,6 @@
 import { getToken, clearAuth } from './auth';
 
-const API_BASE_URL = 'http://localhost:10089/api';
+export const API_BASE_URL = 'http://localhost:10089/api';
 
 export const request = (options) => {
   const token = getToken();
