@@ -1,4 +1,4 @@
-import { getToken, getUser, setToken, setUser, clearAuth } from '../utils/auth.js';
+import { clearAuth, getUser, setToken, setUser } from '../utils/auth.js';
 import { request } from '../utils/request.js';
 
 const API_BASE_URL = 'http://localhost:10089/api';
@@ -16,8 +16,19 @@ document.addEventListener('DOMContentLoaded', function() {
     if (user) {
       userArea.innerHTML = `
         <div class="user-info" id="userInfo">
-          <div class="avatar">${user.username[0].toUpperCase()}</div>
-          <span>${user.username}</span>
+          <div class="avatar">
+            ${user.avatar ? 
+              `<img src="${API_BASE_URL}/users/avatar/${user.avatar}"
+                    alt="avatar"
+                    onerror="this.style.display='none'; this.previousSibling.style.display='block';"
+                    style="display: inline-block; vertical-align: middle; width: 32px; height: 32px;"
+                >
+              <span style="display:none">${user.username[0].toUpperCase()}</span>`
+              : 
+              `${user.username[0].toUpperCase()}`
+            }
+          </div>
+          <span style="display: inline-block; vertical-align: middle;">${user.username}</span>
         </div>
       `;
       mainContent.style.display = 'block';
