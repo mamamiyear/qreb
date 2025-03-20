@@ -1,10 +1,10 @@
-import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback, useRef } from 'react';
-import { Input, Button, Space, message, Modal, Spin, Pagination } from 'antd';
 import { CloseCircleOutlined, TranslationOutlined } from '@ant-design/icons';
+import { Button, Input, message, Modal, Pagination, Space, Spin } from 'antd';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import styled from 'styled-components';
-import {API_BASE_URL, request} from '../utils/request';
-import { getToken } from '../utils/auth';
 import { StyledCard } from '../styles/commonStyles';
+import { getToken } from '../utils/auth';
+import { API_BASE_URL, request } from '../utils/request';
 import { initSwipeHandler, isMobileDevice } from '../utils/swipeHandler';
 
 const RecordItem = styled.div`
@@ -116,7 +116,7 @@ const HomePage = forwardRef((props, ref) => {
       setCurrent(1);
       setPageSize(10);
       setTotal(0);
-      
+
       // 清理所有滑动处理器
       Object.values(swipeHandlersRef.current).forEach(handler => {
         if (handler && handler.cleanup) {
@@ -150,8 +150,9 @@ const HomePage = forwardRef((props, ref) => {
           translation: null,
           showTranslation: false,
           translating: false,
+          swiped: false // 初始化滑动状态为false
         })));
-        
+
         // 更新分页信息
         if (page !== current) {
           setCurrent(page);
@@ -173,13 +174,24 @@ const HomePage = forwardRef((props, ref) => {
     }
   }, [current, pageSize, total]);
 
+  const setRecordSwiped = (recordId, swiped) => {
+    // 重置滑动状态，使其回位
+    setRecords(prevRecords =>
+      prevRecords.map(record =>
+        record.id === recordId
+          ? { ...record, swiped: swiped }
+          : record
+      )
+    );
+  }
+
   // 处理翻译请求
   const handleTranslate = async (recordId) => {
     try {
       // 更新记录的翻译状态
-      setRecords(prevRecords => 
-        prevRecords.map(record => 
-          record.id === recordId 
+      setRecords(prevRecords =>
+        prevRecords.map(record =>
+          record.id === recordId
             ? { ...record, translating: true }
             : record
         )
@@ -195,18 +207,18 @@ const HomePage = forwardRef((props, ref) => {
         prevRecords.map(record =>
           record.id === recordId
             ? {
-                ...record,
-                translation: translationData.error_code === 0 ? translationData.data.zh : null,
-                showTranslation: true,
-                translating: false,
-              }
+              ...record,
+              translation: translationData.error_code === 0 ? translationData.data.zh : null,
+              showTranslation: true,
+              translating: false,
+            }
             : record
         )
       );
     } catch (error) {
       console.error('获取翻译失败:', error);
       message.error('获取翻译失败');
-      
+
       // 重置翻译状态
       setRecords(prevRecords =>
         prevRecords.map(record =>
@@ -232,7 +244,7 @@ const HomePage = forwardRef((props, ref) => {
   // 当分页参数改变时重新加载数据
   useEffect(() => {
     loadRecentRecords();
-    
+
     // 组件卸载时清理所有滑动处理器
     return () => {
       Object.values(swipeHandlersRef.current).forEach(handler => {
@@ -314,7 +326,7 @@ const HomePage = forwardRef((props, ref) => {
     <div id="homePage">
       <StyledCard title="添加记录">
         <Space direction="vertical" style={{ width: '100%' }}>
-          <Input.TextArea 
+          <Input.TextArea
             rows={4}
             placeholder="输入英文内容..."
             value={content}
@@ -340,25 +352,25 @@ const HomePage = forwardRef((props, ref) => {
                     if (swipeHandlersRef.current[record.id]) {
                       swipeHandlersRef.current[record.id].cleanup();
                     }
-                    
+
                     // 设置新的滑动处理器
                     swipeHandlersRef.current[record.id] = initSwipeHandler(
                       element,
                       // 左滑显示操作按钮
                       () => {
-                        element.classList.add('swiped-left');
+                        setRecordSwiped(record.id, true);
                       },
                       // 右滑隐藏操作按钮
                       () => {
-                        element.classList.remove('swiped-left');
+                        setRecordSwiped(record.id, false);
                       }
                     );
                   }
                 };
-                
+
                 return (
-                  <RecordItem 
-                    key={record.id} 
+                  <RecordItem
+                    key={record.id}
                     ref={setupSwipeHandlers}
                     className={record.swiped ? 'swiped-left' : ''}
                   >
@@ -367,16 +379,22 @@ const HomePage = forwardRef((props, ref) => {
                         <TranslationOutlined
                           className="action-icon"
                           spin={record.translating}
-                          onClick={() => handleTranslate(record.id)}
+                          onClick={() => {
+                            handleTranslate(record.id);
+                            setRecordSwiped(record.id, false);
+                          }}
                         />
                       ) : (
                         <TranslationOutlined
                           className="action-icon"
                           style={{ color: record.showTranslation ? '#1890ff' : '#999' }}
-                          onClick={() => toggleTranslation(record.id)}
+                          onClick={() => {
+                            toggleTranslation(record.id);
+                            setRecordSwiped(record.id, false);
+                          }}
                         />
                       )}
-                      <CloseCircleOutlined 
+                      <CloseCircleOutlined
                         className="action-icon delete-button"
                         onClick={() => handleDeleteRecord(record.id)}
                       />

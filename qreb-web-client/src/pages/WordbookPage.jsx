@@ -1,11 +1,11 @@
-import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback, useRef } from 'react';
-import { Table, Typography, Spin, message, Input, Space, Pagination } from 'antd';
-import { SearchOutlined, TranslationOutlined, LinkOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
+import { LeftOutlined, LinkOutlined, RightOutlined, SearchOutlined, TranslationOutlined } from '@ant-design/icons';
+import { Input, Pagination, Space, Spin, Table, Typography, message } from 'antd';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import styled from 'styled-components';
-import {API_BASE_URL, request} from '../utils/request';
-import { getToken } from '../utils/auth';
-import { initSwipeHandler, isMobileDevice } from '../utils/swipeHandler';
 import { StyledCard } from '../styles/commonStyles';
+import { getToken } from '../utils/auth';
+import { API_BASE_URL, request } from '../utils/request';
+import { initSwipeHandler, isMobileDevice } from '../utils/swipeHandler';
 
 const { Text } = Typography;
 
@@ -232,7 +232,7 @@ const WordbookPage = forwardRef((props, ref) => {
       setCurrent(1);
       setPageSize(10);
       setTotal(0);
-      
+
       // 清理所有滑动处理器
       Object.values(swipeHandlersRef.current).forEach(handler => {
         if (handler && handler.cleanup) {
@@ -254,12 +254,12 @@ const WordbookPage = forwardRef((props, ref) => {
       width: 'auto',
       ellipsis: false,
       render: (text, record) => (
-        <Space size="small" style={{ 
+        <Space size="small" style={{
           whiteSpace: 'nowrap',
           minWidth: '150px'
         }}>
           <Text strong>{text}</Text>
-          <TranslationIcon 
+          <TranslationIcon
             spin={translatingWords.has(record.id)}
             className={wordTranslations[record.id] ? 'active' : ''}
             onClick={() => handleTranslate(record.id)}
@@ -318,10 +318,7 @@ const WordbookPage = forwardRef((props, ref) => {
 
     setLoading(true);
     try {
-      const url = `${API_BASE_URL}/words?page=${current}&page_size=${pageSize}${
-        searchText ? `&keyword=${encodeURIComponent(searchText.trim())}` : ''
-      }`;
-      
+      const url = `${API_BASE_URL}/words?page=${current}&page_size=${pageSize}${searchText ? `&keyword=${encodeURIComponent(searchText.trim())}` : ''}`;
       const response = await request(url);
 
       if (response.error_code === 0) {
@@ -330,9 +327,10 @@ const WordbookPage = forwardRef((props, ref) => {
           id: word.id,
           word: word.word,
           explanations: word.explanations || [],
-          relationRecords: word.relation_records || []
+          relationRecords: word.relation_records || [],
+          swiped: false // 初始化滑动状态为false
         })));
-        
+
         // 更新分页信息
         if (page !== current) {
           setCurrent(page);
@@ -354,8 +352,19 @@ const WordbookPage = forwardRef((props, ref) => {
     }
   }, [current, pageSize, total, searchText]);
 
+  const setWordSwiped = (wordId, swiped) => {
+    // 重置滑动状态，使其回位
+    setWords(prevWords =>
+      prevWords.map(word =>
+        word.id === wordId
+          ? { ...word, swiped: swiped }
+          : word
+      )
+    );
+  }
+
   // 单词本页面不需要删除功能
-  
+
   const handleTranslate = async (wordId) => {
     try {
       if (wordTranslations[wordId]) {
@@ -418,7 +427,7 @@ const WordbookPage = forwardRef((props, ref) => {
       if (relatedRecords[wordId]?.[index]) return;
 
       const response = await request(`${API_BASE_URL}/records/${recordId}`);
-      
+
       if (response.error_code === 0) {
         // 高亮单词
         const content = response.data.content.replace(
@@ -448,13 +457,13 @@ const WordbookPage = forwardRef((props, ref) => {
     if (records.length === 0) return null;
 
     const currentRecord = relatedRecords[word.id]?.[currentRecordIndex];
-    
+
     return (
       <RelatedRecordSection>
         <div className="record-header">
           <span>关联记录</span>
           <div className="navigation">
-            <LeftOutlined 
+            <LeftOutlined
               className={`nav-button ${currentRecordIndex === 0 ? 'disabled' : ''}`}
               onClick={() => {
                 if (currentRecordIndex > 0) {
@@ -466,7 +475,7 @@ const WordbookPage = forwardRef((props, ref) => {
             <span className="record-index">
               {currentRecordIndex + 1} / {records.length}
             </span>
-            <RightOutlined 
+            <RightOutlined
               className={`nav-button ${currentRecordIndex === records.length - 1 ? 'disabled' : ''}`}
               onClick={() => {
                 if (currentRecordIndex < records.length - 1) {
@@ -477,11 +486,11 @@ const WordbookPage = forwardRef((props, ref) => {
             />
           </div>
         </div>
-        <div 
+        <div
           className="record-content"
-          dangerouslySetInnerHTML={{ 
+          dangerouslySetInnerHTML={{
             __html: currentRecord?.content || '加载中...'
-          }} 
+          }}
         />
       </RelatedRecordSection>
     );
@@ -496,38 +505,40 @@ const WordbookPage = forwardRef((props, ref) => {
         if (swipeHandlersRef.current[word.id]) {
           swipeHandlersRef.current[word.id].cleanup();
         }
-        
+
         // 设置新的滑动处理器
         swipeHandlersRef.current[word.id] = initSwipeHandler(
           element,
           // 左滑显示操作按钮
-          () => {
-            element.classList.add('swiped-left');
-          },
+          () => { setWordSwiped(word.id, true) },
           // 右滑隐藏操作按钮
-          () => {
-            element.classList.remove('swiped-left');
-          }
+          () => { setWordSwiped(word.id, false) },
         );
       }
     };
-    
+
     return (
-      <MobileWordItem 
-        key={word.id} 
+      <MobileWordItem
+        key={word.id}
         ref={setupSwipeHandlers}
         className={word.swiped ? 'swiped-left' : ''}
       >
         <div className="action-buttons">
-          <TranslationIcon 
+          <TranslationIcon
             className="action-icon"
             spin={translatingWords.has(word.id)}
-            onClick={() => handleTranslate(word.id)}
+            onClick={() => {
+              handleTranslate(word.id);
+              setWordSwiped(word.id, false);
+            }}
           />
           {word.relationRecords?.length > 0 && (
             <RelatedRecordIcon
               className={`action-icon ${expandedWordId === word.id ? 'active' : ''}`}
-              onClick={() => handleToggleRelatedRecords(word.id, word.word)}
+              onClick={() => {
+                handleToggleRelatedRecords(word.id, word.word);
+                setWordSwiped(word.id, false);
+              }}
             />
           )}
         </div>
@@ -563,7 +574,7 @@ const WordbookPage = forwardRef((props, ref) => {
 
   useEffect(() => {
     fetchWords();
-    
+
     // 组件卸载时清理所有滑动处理器
     return () => {
       Object.values(swipeHandlersRef.current).forEach(handler => {
@@ -620,7 +631,7 @@ const WordbookPage = forwardRef((props, ref) => {
               setPageSize(newSize);
             }}
           />
-          
+
           {/* 移动端列表 */}
           <MobileWordList>
             {words.map(renderMobileWordItem)}
