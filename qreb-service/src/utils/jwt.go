@@ -14,7 +14,7 @@ type Claims struct {
 
 func GenerateToken(userID uint) (string, error) {
 	nowTime := time.Now()
-	expireTime := nowTime.Add(24 * time.Hour)
+	expireTime := nowTime.Add(7 * 24 * time.Hour)
 
 	claims := Claims{
 		UserID: userID,
