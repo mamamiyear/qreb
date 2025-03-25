@@ -67,7 +67,7 @@ func (my *Service) ApiUserRegister(ctx *gin.Context) {
 	user := dao.User{
 		Username: req.Username,
 		Email:    req.Email,
-		Status:   dao.UserStatusDisabled,
+		Status:   dao.UserStatusNormal,
 	}
 
 	if err := user.SetPassword(req.Password); err != nil {
