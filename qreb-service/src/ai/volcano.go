@@ -1,20 +1,22 @@
 package ai
 
 import (
-	"code.mamaiyear.site/qreb/src/common"
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+
+	"code.mamaiyear.site/qreb/src/common"
+
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 	"github.com/volcengine/volc-sdk-golang/base"
 	"github.com/volcengine/volcengine-go-sdk/service/arkruntime"
 	"github.com/volcengine/volcengine-go-sdk/service/arkruntime/model"
+	"github.com/volcengine/volcengine-go-sdk/service/translate20250301"
 	"github.com/volcengine/volcengine-go-sdk/volcengine"
-	"net/http"
-	"net/url"
-	"strings"
-	"time"
+	"github.com/volcengine/volcengine-go-sdk/volcengine/credentials"
+	"github.com/volcengine/volcengine-go-sdk/volcengine/session"
 )
 
 type VolcanoService struct {
@@ -25,11 +27,7 @@ type VolcanoService struct {
 	doubaoService    *doubaoService
 }
 
-type translateService struct {
-	serviceVersion string
-	serviceInfo    *base.ServiceInfo
-	apiInfoList    map[string]*base.ApiInfo
-}
+type translateService struct{}
 
 type doubaoService struct {
 	model       string
@@ -51,48 +49,6 @@ func (my *VolcanoService) InitAIService() (err error) {
 
 	// 初始化翻译服务
 	my.translateService = &translateService{}
-	my.translateService.serviceVersion = viper.GetString("ai.volcano.translate.service_version")
-	if my.translateService.serviceVersion == "" {
-		return fmt.Errorf("volcano translate service_version is empty")
-	}
-
-	timeout := viper.GetInt("ai.volcano.translate.timeout")
-	if timeout <= 0 {
-		timeout = 5 // 默认5秒
-	}
-
-	host := viper.GetString("ai.volcano.translate.host")
-	if host == "" {
-		host = "translate.volcengineapi.com" // 默认域名
-	}
-
-	region := viper.GetString("ai.volcano.translate.region")
-	if region == "" {
-		region = base.RegionCnNorth1 // 默认区域
-	}
-
-	my.translateService.serviceInfo = &base.ServiceInfo{
-		Timeout: time.Duration(timeout) * time.Second,
-		Host:    host,
-		Header: http.Header{
-			"Accept": []string{"application/json"},
-		},
-		Credentials: base.Credentials{
-			Region:  region,
-			Service: "translate",
-		},
-	}
-
-	my.translateService.apiInfoList = map[string]*base.ApiInfo{
-		"TranslateText": {
-			Method: http.MethodPost,
-			Path:   "/",
-			Query: url.Values{
-				"Action":  []string{"TranslateText"},
-				"Version": []string{my.translateService.serviceVersion},
-			},
-		},
-	}
 
 	// 初始化豆包服务
 	my.doubaoService = &doubaoService{}
@@ -143,88 +99,52 @@ func (my *VolcanoService) chatExample() (string, error) {
 }
 
 func (my *VolcanoService) Translate(content string, src, dst common.Language) (result string, err error) {
-	type TranslationServiceReq struct {
-		SourceLanguage string   `json:"SourceLanguage"`
-		TargetLanguage string   `json:"TargetLanguage"`
-		TextList       []string `json:"TextList"`
-	}
-	type TranslationServiceRsp struct {
-		TranslationList []struct {
-			Translation            string  `json:"Translation"`
-			DetectedSourceLanguage string  `json:"DetectedSourceLanguage"`
-			Extra                  *string `json:"Extra,omitempty"`
-		} `json:"TranslationList"`
-		ResponseMetaData struct {
-			RequestId string `json:"RequestId"`
-			Action    string `json:"Action"`
-			Version   string `json:"Version"`
-			Service   string `json:"Service"`
-			Region    string `json:"Region"`
-		} `json:"ResponseMetaData"`
-	}
-	client := base.NewClient(my.translateService.serviceInfo, my.translateService.apiInfoList)
-
 	// 从配置文件读取密钥
 	accessKey := viper.GetString("ai.volcano.access_key")
 	secretKey := viper.GetString("ai.volcano.secret_key")
+	region := viper.GetString("ai.volcano.translate.region")
+	if region == "" {
+		region = base.RegionCnNorth1 // 默认区域
+	}
 
-	client.SetAccessKey(accessKey)
-	client.SetSecretKey(secretKey)
+	config := volcengine.NewConfig().
+		WithRegion(region).
+		WithCredentials(credentials.NewStaticCredentials(accessKey, secretKey, ""))
+	sess, err := session.NewSession(config)
+	if err != nil {
+		log.Errorf("create new session failed: %s", err.Error())
+		return
+	}
+	svc := translate20250301.New(sess)
 
 	langMap := map[common.Language]string{
 		common.LanguageEnglish: "en",
 		common.LanguageChinese: "zh",
 	}
 
-	req := TranslationServiceReq{
-		SourceLanguage: langMap[src],
-		TargetLanguage: langMap[dst],
-		TextList:       []string{content},
-	}
-	rsp := TranslationServiceRsp{}
-	body, _ := json.Marshal(req)
+	srcLang := langMap[src]
+	dstLang := langMap[dst]
 
-	resp, code, err := client.Json("TranslateText", nil, string(body))
-	if err != nil {
-		err = fmt.Errorf("translate by volcano failed: %s", err.Error())
-		log.Error(err.Error())
-		return
+	input := translate20250301.TranslateTextInput{
+		SourceLanguage: &srcLang,
+		TargetLanguage: &dstLang,
+		TextList:       []*string{&content},
 	}
-	/*
-		resp example:
-			{
-			  "TranslationList": [
-				{
-				  "Translation": "你好，世界",
-				  "DetectedSourceLanguage": "",
-				  "Extra": null
-				}
-			  ],
-			  "ResponseMetadata": {
-				"RequestId": "202502081703154F1351CDCE161F800D43",
-				"Action": "TranslateText",
-				"Version": "2020-06-01",
-				"Service": "translate",
-				"Region": "cn-north-1"
-			  },
-			  "ResponseMetaData": {
-				"RequestId": "202502081703154F1351CDCE161F800D43",
-				"Action": "TranslateText",
-				"Version": "2020-06-01",
-				"Service": "translate",
-				"Region": "cn-north-1"
-			  }
-			}
-	*/
-	log.Infof("resp: %s, code: %d", string(resp), code)
-	err = json.Unmarshal(resp, &rsp)
+	output, err := svc.TranslateText(&input)
 	if err != nil {
-		err = fmt.Errorf("translate by volcano response(%s) structure is illegal: %s", string(resp), err.Error())
-		log.Error(err.Error())
-		return
+		log.Errorf("translate text failed: %s", err.Error())
+		return "", err
 	}
-	result = rsp.TranslationList[0].Translation
-	return
+	if output == nil ||
+		output.TranslationList == nil ||
+		len(output.TranslationList) == 0 ||
+		output.TranslationList[0] == nil ||
+		output.TranslationList[0].Translation == nil {
+		err = fmt.Errorf("translate service return an error result: %v", output)
+		log.Error(err.Error())
+		return "", err
+	}
+	return *output.TranslationList[0].Translation, nil
 }
 
 func (my *VolcanoService) chat(role string, prompt string) (completion model.ChatCompletionResponse, err error) {
@@ -250,7 +170,7 @@ func (my *VolcanoService) chat(role string, prompt string) (completion model.Cha
 	var chatContext = context.Background()
 	completion, err = client.CreateChatCompletion(chatContext, req)
 	for _, choice := range completion.Choices {
-		fmt.Printf("index:%d, value:%s\n", choice.Index, *choice.Message.Content.StringValue)
+		log.Tracef("index:%d, value:%s\n", choice.Index, *choice.Message.Content.StringValue)
 	}
 	return
 }
