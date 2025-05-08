@@ -8,8 +8,7 @@ const (
 	RecordStatusNew        RecordStatus = "new"
 	RecordStatusTranslated RecordStatus = "translated"
 	RecordStatusSeparated  RecordStatus = "separated"
-
-	RecordStatusDone = RecordStatusSeparated
+	RecordStatusDone       RecordStatus = "done"
 )
 
 type Record struct {

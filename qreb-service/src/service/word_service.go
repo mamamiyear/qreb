@@ -1,15 +1,19 @@
 package service
 
 import (
-	"code.mamaiyear.site/qreb/src/ai"
-	"code.mamaiyear.site/qreb/src/dao"
 	"errors"
 	"fmt"
+	"sync"
+
+	"code.mamaiyear.site/qreb/src/ai"
+	"code.mamaiyear.site/qreb/src/dao"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
 
 type WordService struct {
+	lock                 *sync.Mutex
+	retry                map[uint]uint
 	queue                chan []uint
 	checkNoRelationQueue chan []uint
 }
@@ -18,6 +22,8 @@ var wordService *WordService
 
 func InitWordProcessService() {
 	wordService = &WordService{
+		lock:                 &sync.Mutex{},
+		retry:                make(map[uint]uint),
 		queue:                make(chan []uint, 4096),
 		checkNoRelationQueue: make(chan []uint, 4096),
 	}
@@ -36,7 +42,7 @@ func InitWordProcessService() {
 	wordIDs := make([]uint, 0)
 	dao.GetDb().Model(&dao.Word{}).Select("id").Find(&wordIDs, "status<>?", dao.WordStatusDone)
 	if len(wordIDs) > 0 {
-		wordService.queue <- wordIDs
+		wordService.pushWords(wordIDs, false)
 	}
 
 	log.Info("record process background task init successfully")
@@ -47,7 +53,42 @@ func GetWordProcessService() *WordService {
 }
 
 func (my *WordService) PushWords(words []uint) {
-	my.queue <- words
+	my.pushWords(words, false)
+}
+
+func (my *WordService) pushWords(words []uint, err bool) {
+	my.lock.Lock()
+	defer my.lock.Unlock()
+	if !err {
+		for _, w := range words {
+			my.retry[w] = 0
+		}
+		my.queue <- words
+		return
+	}
+	realWords := make([]uint, 0)
+	for _, w := range words {
+		if times, found := my.retry[w]; found {
+			if times >= 2 {
+				continue
+			} else {
+				my.retry[w] = times + 1
+				realWords = append(realWords, w)
+			}
+		} else {
+			my.retry[w] = 0
+			realWords = append(realWords, w)
+		}
+	}
+	my.queue <- realWords
+}
+
+func (my *WordService) clearWords(words []uint) {
+	my.lock.Lock()
+	defer my.lock.Unlock()
+	for _, w := range words {
+		delete(my.retry, w)
+	}
 }
 
 func (my *WordService) PushCheckNoRelationWords(words []uint) {
@@ -59,6 +100,7 @@ func (my *WordService) pollWord() {
 	for wordIDs := range my.queue {
 		statusMap := make(map[dao.WordStatus][]*dao.Word)
 		errWordIDs := make([]uint, 0)
+		clearWords := make([]uint, 0)
 		for _, wordID := range wordIDs {
 			// 查询word记录
 			var word dao.Word
@@ -88,15 +130,19 @@ func (my *WordService) pollWord() {
 					errWordIDs = append(errWordIDs, wordID)
 				}
 			case dao.WordStatusDone: // 已完成状态
+				for _, word := range words {
+					clearWords = append(clearWords, word.ID)
+				}
 				log.Infof("word(%v) processing completed.", wordIDs)
 			default:
 				log.Errorf("unknown word status: %s, IDs: %v", status, wordIDs)
 			}
 		}
 		if len(errWordIDs) > 0 {
-			go func(ids []uint) {
-				my.queue <- ids
-			}(errWordIDs)
+			go my.pushWords(errWordIDs, true)
+		}
+		if len(clearWords) > 0 {
+			go my.clearWords(clearWords)
 		}
 	}
 }
